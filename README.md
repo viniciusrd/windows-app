@@ -1,7 +1,9 @@
 # Luz do monitor
 
-Controle local para ligar e desligar a fita OF10 pelo Bluetooth do Windows. Abra **Luz do monitor.cmd**, clique em **Conectar fita** e selecione OF10 ou MELK-OF10. Use **Ligar** ou **Desligar**. Se a fita estiver ocupada, feche o Magic Lantern no iPhone e repita a busca.
+Controle a fita RGB OF10 pela área de notificação do Windows. Abra **Luz do monitor.cmd** e procure o ícone **Luz do monitor · OF10** na seta **^** perto do relógio. Clique com qualquer botão e escolha **Ligar LEDs**, **Desligar LEDs** ou **Sair**.
 
-A janela usa o Chrome ou o Edge e a API Web Bluetooth. O aplicativo envia os comandos pelo serviço FFF0, característica FFF3. A interface confirma o envio do comando. Confira a resposta física na fita.
+A primeira compilação requer o SDK .NET 8. O executável compilado usa o .NET Desktop Runtime 8. Cada comando procura a fita por Bluetooth e libera a conexão após o envio. Se a busca falhar, confira a alimentação e feche o Magic Lantern no iPhone.
+
+O controle anterior pelo navegador continua disponível em **index.html**.
 
 [Referência do perfil MELK-OF10](https://github.com/dave-code-ruiz/elkbledom/blob/main/custom_components/elkbledom/models.json)

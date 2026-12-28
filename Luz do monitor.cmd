@@ -1,9 +1,12 @@
 @echo off
 setlocal
-for %%B in ("%ProgramFiles%\Google\Chrome\Application\chrome.exe" "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" "%LocalAppData%\Google\Chrome\Application\chrome.exe" "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe") do (
-  if exist "%%~B" (
-    start "" "%%~B" "--app=file:///%~dp0index.html"
-    exit /b
-  )
+cd /d "%~dp0"
+set "widget=bin\Release\net8.0-windows10.0.19041.0\Luz do monitor.exe"
+if not exist "%widget%" (
+    dotnet build Luz.csproj -c Release
+    if errorlevel 1 (
+        pause
+        exit /b 1
+    )
 )
-start "" "%~dp0index.html"
+start "" "%widget%"
