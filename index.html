@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Luz do monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#10151c;color:#eef4f7;font:16px "Segoe UI",sans-serif;padding:22px}main{width:min(100%,460px);padding:32px;background:#1a222d;border:1px solid #354150;border-radius:20px}figure{margin:8px auto 36px;width:145px;height:84px;border:3px solid #728395;border-bottom-width:8px;border-radius:8px;background:linear-gradient(140deg,#243440,#17212c);box-shadow:0 0 36px #57d6bf38}h1{font-size:31px;margin:8px 0}small{letter-spacing:.12em;color:#8ed9c8}p{color:#c3cfd9;min-height:3em;line-height:1.5}button{font:inherit;font-weight:600;border:1px solid #566879;border-radius:9px;padding:12px 16px;background:#263442;color:#fff;cursor:pointer}button:focus-visible{outline:3px solid white;outline-offset:2px}button:disabled{opacity:.45;cursor:default}#connect{width:100%}.controls{display:flex;gap:10px;margin-top:12px}.controls button{flex:1}#on{background:#94e5cf;color:#132923}
+</style>
+<main>
+<figure aria-hidden="true"></figure><small>ILUMINAÇÃO RGB</small>
+<h1>Luz do monitor</h1>
+<p id="status" role="status">Conecte sua fita OF10 pelo Bluetooth do PC.</p>
+<button id="connect">Conectar fita</button>
+<div class="controls"><button id="on" disabled>Ligar</button><button id="off" disabled>Desligar</button></div>
+</main>
+<script src="controle.js"></script>
+</html>
