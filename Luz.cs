@@ -17,7 +17,7 @@ class Luz : ApplicationContext
     readonly LightPanel panel = new();
     readonly Form popup = new() { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false,
         StartPosition = FormStartPosition.Manual, TopMost = true, Text = "Luz do monitor" };
-    readonly LinkedList<(byte[] packet, string message)> pending = new();
+    readonly LinkedList<(byte[] packet, string message, bool? power)> pending = new();
     bool running;
     BluetoothLEDevice device;
     GattDeviceService service;
@@ -60,7 +60,7 @@ class Luz : ApplicationContext
         panel.Dismiss += popup.Hide;
         panel.Reconnect += ProcessPending;
         panel.Power += enabled => Enqueue(enabled ? new byte[]{126,4,4,240,0,1,255,0,239}
-            : new byte[]{126,4,4,0,0,0,255,0,239}, enabled ? "Comando de ligar enviado" : "Comando de desligar enviado");
+            : new byte[]{126,4,4,0,0,0,255,0,239}, enabled ? "Comando de ligar enviado" : "Comando de desligar enviado", enabled);
         panel.ColorSelected += c => Enqueue(new byte[]{126,0,5,3,c.R,c.G,c.B,0,239}, "Cor enviada");
         panel.Brightness += value => Enqueue(new byte[]{126,4,1,value,1,255,255,0,239}, "Brilho enviado · " + value + "%");
         popup.KeyPreview = true;
@@ -159,11 +159,11 @@ class Luz : ApplicationContext
         popup.Activate();
     }
 
-    void Enqueue(byte[] packet, string message)
+    void Enqueue(byte[] packet, string message, bool? power = null)
     {
         if (pending.Last != null && pending.Last.Value.packet[2] == packet[2])
             pending.RemoveLast();
-        pending.AddLast((packet,message));
+        pending.AddLast((packet,message,power));
         ProcessPending();
     }
 
@@ -179,6 +179,7 @@ class Luz : ApplicationContext
                 var next = pending.First.Value;
                 pending.RemoveFirst();
                 await Write(next.packet);
+                if (next.power.HasValue) panel.ShowPower(next.power);
                 panel.Status.Text = next.message;
             }
         } catch (Exception ex) {
@@ -213,4 +214,3 @@ class Luz : ApplicationContext
         }
     }
 }
-

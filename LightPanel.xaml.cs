@@ -15,6 +15,7 @@ public partial class LightPanel : UserControl
     public enum Link { Offline, Connecting, Online }
     public void ShowConnection(Link state)
     {
+        if (state != Link.Online) ShowPower(null);
         ConnectionLabel.Text = state switch { Link.Online => "Conectada", Link.Connecting => "Conectando…", _ => "Desconectada" };
         Indicator.Fill = state switch { Link.Online => Brushes.Aquamarine, Link.Connecting => Brushes.Gold, _ => Brushes.LightSlateGray };
         Retry.Visibility = state == Link.Offline ? Visibility.Visible : Visibility.Collapsed;
@@ -45,10 +46,22 @@ public partial class LightPanel : UserControl
             debounce.Start();
         };
     }
+    bool? powerState;
+    public void ShowPower(bool? enabled)
+    {
+        powerState = enabled;
+        OnSegment.Tag = enabled == true ? "active" : null;
+        OffSegment.Tag = enabled == false ? "active" : null;
+        System.Windows.Automation.AutomationProperties.SetItemStatus(OnSegment, enabled == true ? "Selecionado" : "");
+        System.Windows.Automation.AutomationProperties.SetItemStatus(OffSegment, enabled == false ? "Selecionado" : "");
+        Preview();
+    }
+
     void Preview()
     {
         double level = Intensity.Value / 100;
-        Glow.Color = Color.FromRgb((byte)(selected.R*level),(byte)(selected.G*level),(byte)(selected.B*level));
+        Glow.Color = Color.FromRgb(selected.R, selected.G, selected.B);
+        Halo.Opacity = powerState == true ? level : 0;
     }
     void SelectColor(Drawing.Color color) { selected = color; Preview(); ColorSelected?.Invoke(color); }
     void Choose(object s, RoutedEventArgs e)
@@ -60,4 +73,3 @@ public partial class LightPanel : UserControl
     void PowerOn(object s, RoutedEventArgs e) => Power?.Invoke(true);
     void PowerOff(object s, RoutedEventArgs e) => Power?.Invoke(false);
 }
-
