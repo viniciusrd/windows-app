@@ -10,7 +10,7 @@
  <Setter Property="Padding" Value="5,7"/>
  <Style.Triggers>
   <Trigger Property="Tag" Value="active">
-   <Setter Property="Background" Value="{Binding BorderBrush, RelativeSource={RelativeSource Self}}"/>
+
    <Setter Property="Foreground" Value="#101820"/>
    <Setter Property="FontWeight" Value="SemiBold"/>
   </Trigger>
@@ -43,10 +43,15 @@
 </Rectangle>
 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"><Border Width="44" Height="25" BorderThickness="2" BorderBrush="#CEDCE8" Background="#151C26" CornerRadius="3"/><Rectangle Height="3" Width="4" Fill="#CEDCE8"/><Rectangle Height="2" Width="16" Fill="#CEDCE8"/></StackPanel></Grid>
 <Border Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Padding="3" Background="#131A23" BorderBrush="#3A4655" BorderThickness="1" CornerRadius="11">
- <UniformGrid Columns="2">
+ <Grid ClipToBounds="True">
+  <Border Name="Highlight" HorizontalAlignment="Left" Width="{Binding ActualWidth, ElementName=OnSegment}" Opacity="0" CornerRadius="8" IsHitTestVisible="False">
+   <Border.RenderTransform><TranslateTransform x:Name="Slide"/></Border.RenderTransform>
+  </Border>
+  <UniformGrid Columns="2">
   <Button Name="OnSegment" Style="{StaticResource PowerSegment}" BorderBrush="#70E5AF" Content="Ligar" Click="PowerOn"/>
   <Button Name="OffSegment" Style="{StaticResource PowerSegment}" BorderBrush="#FF9096" Content="Desligar" Click="PowerOff"/>
  </UniformGrid>
+ </Grid>
 </Border>
 </Grid></Border>
 <Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0">
