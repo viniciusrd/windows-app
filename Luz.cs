@@ -70,6 +70,7 @@ class Luz : ApplicationContext
         panel.MinimizeRequested += popup.Hide;
         panel.CloseRequested += popup.Close;
         panel.DragRequested += DragPanel;
+        panel.ResizeEditor += ResizeEditor;
         panel.Reconnect += ProcessPending;
         panel.Power += enabled => Enqueue(enabled ? new byte[]{126,4,4,240,0,1,255,0,239}
             : new byte[]{126,4,4,0,0,0,255,0,239}, enabled ? "Comando de ligar enviado" : "Comando de desligar enviado", enabled);
@@ -186,11 +187,30 @@ class Luz : ApplicationContext
     void DragPanel()
     {
         popup.DragMove();
+        compactTop = null;
         if (popup.IsVisible) SavePosition();
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    double compactHeight;
+    double? compactTop;
+    void ResizeEditor(double height, bool opening)
+    {
+        var origin = popup.PointToScreen(new Wpf.Point());
+        var area = Screen.FromPoint(new Point((int)origin.X,(int)origin.Y)).WorkingArea;
+        double scale = System.Windows.Media.VisualTreeHelper.GetDpi(popup).DpiScaleY;
+        double desired = compactHeight + height;
+        desired = Math.Min(desired, area.Height / scale);
+        if (opening) compactTop ??= popup.Top;
+        double topLimit = popup.Top + (area.Top - origin.Y) / scale;
+        double bottomLimit = popup.Top + (area.Bottom - origin.Y) / scale - desired;
+        double top = Math.Clamp(compactTop ?? popup.Top, topLimit, Math.Max(topLimit,bottomLimit));
+        LightPanel.Transition(popup,Wpf.Window.TopProperty,top);
+        LightPanel.Transition(popup,Wpf.FrameworkElement.HeightProperty,desired);
+        if (!opening) compactTop = null;
+    }
 
     void ShowPanel()
     {
@@ -205,6 +225,7 @@ class Luz : ApplicationContext
         popup.Width = Math.Min(376, area.Width / scale);
         panel.ContentStack.Measure(new Wpf.Size(popup.Width - 2, double.PositiveInfinity));
         popup.Height = Math.Min(panel.ContentStack.DesiredSize.Height + 32, area.Height / scale);
+        compactHeight = panel.ContentStack.DesiredSize.Height + 32 - panel.Editor.Height;
         int width = Math.Min(area.Width, (int)Math.Ceiling(popup.Width * scale));
         int height = Math.Min(area.Height, (int)Math.Ceiling(popup.Height * scale));
         var target = chosenPosition ?? new Point(cursor.X - width, cursor.Y - height);

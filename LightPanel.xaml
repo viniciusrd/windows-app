@@ -63,7 +63,23 @@
 </Border>
 </Grid></Border>
 <Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0">
-<StackPanel><DockPanel><Button DockPanel.Dock="Right" Content="Personalizar…" FontSize="12" Padding="9,4" Click="Choose"/><TextBlock Text="Cor da luz" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+<StackPanel><DockPanel><Button DockPanel.Dock="Right" Name="Customize" Content="Personalizar…" FontSize="12" Padding="9,4" Click="Choose"/><TextBlock Text="Cor da luz" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+<Grid x:Name="Editor" Height="0" ClipToBounds="True">
+ <StackPanel VerticalAlignment="Top" Margin="0,10,0,0">
+  <Canvas x:Name="Wheel" Width="184" Height="184" HorizontalAlignment="Center" Focusable="True" Cursor="Cross"
+          AutomationProperties.Name="Círculo de cores" ToolTip="Arraste para escolher o tom e a saturação. Use as setas para ajustar."
+          MouseLeftButtonDown="WheelDown" MouseMove="WheelMove" MouseLeftButtonUp="WheelUp" KeyDown="WheelKey">
+   <Image x:Name="Spectrum" Width="184" Height="184"/>
+   <Ellipse Name="Marker" Width="14" Height="14" Canvas.Left="85" Canvas.Top="85" Stroke="White" StrokeThickness="2" IsHitTestVisible="False">
+    <Ellipse.Effect><DropShadowEffect BlurRadius="4" ShadowDepth="0" Opacity="1"/></Ellipse.Effect>
+   </Ellipse>
+  </Canvas>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,8,0,0">
+   <Border Name="Sample" Width="18" Height="18" CornerRadius="5" Background="White" Margin="0,0,7,0"/>
+   <TextBlock Name="Rgb" Text="RGB  255 · 255 · 255" Foreground="#DAE6F2"/>
+  </StackPanel>
+ </StackPanel>
+</Grid>
 <UniformGrid Name="Swatches" Rows="1" Margin="0,9,0,0"/>
 <Border Height="1" Background="#354050" Margin="0,14,0,10"/>
 <DockPanel><TextBlock Name="Percent" DockPanel.Dock="Right" Foreground="#A3EBDA" FontWeight="SemiBold"/><TextBlock Text="Brilho" FontWeight="SemiBold"/></DockPanel>

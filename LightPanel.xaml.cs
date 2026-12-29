@@ -3,7 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using Forms = System.Windows.Forms;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using Drawing = System.Drawing;
 
 public partial class LightPanel : UserControl
@@ -30,6 +31,7 @@ public partial class LightPanel : UserControl
     public LightPanel()
     {
         InitializeComponent();
+        Editor.IsEnabled = false;
         Highlight.Background = segmentColor;
         OnSegment.SizeChanged += (s,e) => MoveHighlight(false);
         Percent.Text = "100%";
@@ -92,16 +94,114 @@ public partial class LightPanel : UserControl
         Glow.Color = Color.FromRgb(selected.R, selected.G, selected.B);
         Halo.Opacity = powerState == true ? level : 0;
     }
-    void SelectColor(Drawing.Color color) { selected = color; Preview(); ColorSelected?.Invoke(color); }
+    const int Diameter = 184;
+    const double Radius = Diameter / 2.0;
+    bool expanded;
+    double hue, saturation;
+    public event Action<double, bool> ResizeEditor;
+
+    static Drawing.Color Mix(double angle, double saturation)
+    {
+        double sector = ((angle / (Math.PI / 3)) % 6 + 6) % 6;
+        double rising = sector - Math.Floor(sector);
+        int low = (int)Math.Round(255 * (1 - saturation));
+        int up = (int)Math.Round(low + (255 - low) * rising);
+        int down = 255 + low - up;
+        return (int)sector switch {
+            0 => Drawing.Color.FromArgb(255, up, low), 1 => Drawing.Color.FromArgb(down, 255, low),
+            2 => Drawing.Color.FromArgb(low, 255, up), 3 => Drawing.Color.FromArgb(low, down, 255),
+            4 => Drawing.Color.FromArgb(up, low, 255), _ => Drawing.Color.FromArgb(255, low, down)
+        };
+    }
+
+    static BitmapSource MakeWheel()
+    {
+        const int size = Diameter * 2;
+        var pixels = new byte[size * size * 4];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++) {
+                double dx = x + .5 - size / 2, dy = y + .5 - size / 2;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                if (distance > size / 2) continue;
+                var c = Mix(Math.Atan2(dy, dx), distance / (size / 2));
+                int offset = (y * size + x) * 4;
+                pixels[offset] = c.B; pixels[offset + 1] = c.G; pixels[offset + 2] = c.R;
+                pixels[offset + 3] = (byte)(255 * Math.Clamp(size / 2 - distance, 0, 1));
+            }
+        var image = BitmapSource.Create(size,size,192,192,PixelFormats.Bgra32,null,pixels,size*4);
+        image.Freeze();
+        return image;
+    }
+
+    void SelectColor(Drawing.Color color)
+    {
+        hue = color.GetHue() * Math.PI / 180;
+        int max = Math.Max(color.R, Math.Max(color.G, color.B));
+        saturation = max == 0 ? 0 : 1 - Math.Min(color.R, Math.Min(color.G, color.B)) / (double)max;
+        ApplyColor(color);
+    }
+
+    void ApplyColor(Drawing.Color color)
+    {
+        Canvas.SetLeft(Marker, Radius + Math.Cos(hue)*Radius*saturation - Marker.Width/2);
+        Canvas.SetTop(Marker, Radius + Math.Sin(hue)*Radius*saturation - Marker.Height/2);
+        if (color.ToArgb() == selected.ToArgb() && Wheel.IsMouseCaptured) return;
+        selected = color;
+        Sample.Background = new SolidColorBrush(Color.FromRgb(color.R,color.G,color.B));
+        Rgb.Text = $"RGB  {color.R} · {color.G} · {color.B}";
+        Preview();
+        ColorSelected?.Invoke(color);
+    }
+
+    void Pick(Point point)
+    {
+        double x = point.X - Radius, y = point.Y - Radius;
+        hue = Math.Atan2(y, x);
+        saturation = Math.Min(1, Math.Sqrt(x*x + y*y) / Radius);
+        ApplyColor(Mix(hue,saturation));
+    }
+
+    void WheelDown(object s, MouseButtonEventArgs e)
+    {
+        Wheel.Focus();
+        Wheel.CaptureMouse();
+        Pick(e.GetPosition(Wheel));
+    }
+    void WheelMove(object s, MouseEventArgs e) { if (Wheel.IsMouseCaptured) Pick(e.GetPosition(Wheel)); }
+    void WheelUp(object s, MouseButtonEventArgs e) { if (Wheel.IsMouseCaptured) Wheel.ReleaseMouseCapture(); }
+    void WheelKey(object s, KeyEventArgs e)
+    {
+        switch (e.Key) {
+            case Key.Left: hue -= Math.PI/90; break;
+            case Key.Right: hue += Math.PI/90; break;
+            case Key.Up: saturation = Math.Min(1,saturation+.02); break;
+            case Key.Down: saturation = Math.Max(0,saturation-.02); break;
+            default: return;
+        }
+        ApplyColor(Mix(hue,saturation));
+        e.Handled = true;
+    }
+
+    internal static void Transition(DependencyObject target, DependencyProperty property, double end)
+    {
+        var element = (UIElement)target;
+        double start = (double)element.GetValue(property);
+        element.BeginAnimation(property,null);
+        element.SetValue(property,end);
+        if (SystemParameters.ClientAreaAnimation && start != end)
+            element.BeginAnimation(property,new DoubleAnimation(start,end,TimeSpan.FromMilliseconds(230)) {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+    }
+
     void Choose(object s, RoutedEventArgs e)
     {
-        using var dialog = new Forms.ColorDialog { FullOpen = true, Color = selected };
-        var handle = new System.Windows.Interop.WindowInteropHelper(Window.GetWindow(this)).Handle;
-        var owner = new Forms.NativeWindow();
-        owner.AssignHandle(handle);
-        try {
-            if (dialog.ShowDialog(owner) == Forms.DialogResult.OK) SelectColor(dialog.Color);
-        } finally { owner.ReleaseHandle(); }
+        expanded = !expanded;
+        Spectrum.Source ??= MakeWheel();
+        double height = expanded ? 226 : 0;
+        ResizeEditor?.Invoke(height, expanded);
+        Editor.IsEnabled = expanded;
+        Customize.Content = expanded ? "Recolher" : "Personalizar…";
+        Transition(Editor, HeightProperty, height);
     }
     void ClosePanel(object s, RoutedEventArgs e) => CloseRequested?.Invoke();
     void MinimizePanel(object s, RoutedEventArgs e) => MinimizeRequested?.Invoke();
