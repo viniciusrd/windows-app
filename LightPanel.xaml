@@ -81,6 +81,11 @@
  </StackPanel>
 </Grid>
 <UniformGrid Name="Swatches" Rows="1" Margin="0,9,0,0"/>
+<DockPanel Margin="0,13,0,0">
+ <Button Name="FavoriteToggle" DockPanel.Dock="Right" Click="ToggleFavorite" FontSize="12" Padding="9,4"/>
+ <TextBlock Text="Favoritas" FontWeight="SemiBold" VerticalAlignment="Center"/>
+</DockPanel>
+<WrapPanel Name="Favorites" AutomationProperties.Name="Cores favoritas"/>
 <Border Height="1" Background="#354050" Margin="0,14,0,10"/>
 <DockPanel><TextBlock Name="Percent" DockPanel.Dock="Right" Foreground="#A3EBDA" FontWeight="SemiBold"/><TextBlock Text="Brilho" FontWeight="SemiBold"/></DockPanel>
 <Slider Name="Intensity" Minimum="0" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,7,0,0" AutomationProperties.Name="Brilho da fita"/>

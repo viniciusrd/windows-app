@@ -1,4 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -31,6 +35,7 @@ public partial class LightPanel : UserControl
     public LightPanel()
     {
         InitializeComponent();
+        LoadFavorites();
         Editor.IsEnabled = false;
         Highlight.Background = segmentColor;
         OnSegment.SizeChanged += (s,e) => MoveHighlight(false);
@@ -133,6 +138,64 @@ public partial class LightPanel : UserControl
         return image;
     }
 
+    readonly List<int> favorites = new();
+    static readonly string favoritesPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Luz do monitor", "favoritas.json");
+
+    void LoadFavorites()
+    {
+        try {
+            var entries = JsonSerializer.Deserialize<List<int>>(File.ReadAllText(favoritesPath));
+            if (entries != null) favorites.AddRange(entries.Where(rgb => rgb >= 0 && rgb <= 0xffffff).Distinct());
+        } catch (FileNotFoundException) {
+        } catch (DirectoryNotFoundException) {
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) {
+            Status.Text = "Não foi possível carregar as favoritas.";
+        }
+        RenderFavorites();
+    }
+
+    void UpdateFavoriteToggle()
+    {
+        bool saved = favorites.Contains(selected.ToArgb() & 0xffffff);
+        FavoriteToggle.Content = saved ? "★  Salva" : "☆  Salvar cor";
+        FavoriteToggle.ToolTip = saved ? "Remover esta cor das favoritas" : "Salvar a cor selecionada";
+        System.Windows.Automation.AutomationProperties.SetName(FavoriteToggle, (string)FavoriteToggle.ToolTip);
+    }
+
+    void ToggleFavorite(object sender, RoutedEventArgs e)
+    {
+        int rgb = selected.ToArgb() & 0xffffff;
+        var updated = new List<int>(favorites);
+        if (!updated.Remove(rgb)) updated.Add(rgb);
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(favoritesPath));
+            File.WriteAllText(favoritesPath + ".tmp", JsonSerializer.Serialize(updated));
+            File.Move(favoritesPath + ".tmp", favoritesPath, true);
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            Status.Text = "Não foi possível salvar as favoritas neste perfil.";
+            return;
+        }
+        favorites.Clear();
+        favorites.AddRange(updated);
+        RenderFavorites();
+    }
+
+    void RenderFavorites()
+    {
+        Favorites.Children.Clear();
+        foreach (int rgb in favorites) {
+            var color = Drawing.Color.FromArgb(255, rgb >> 16, (rgb >> 8) & 255, rgb & 255);
+            string label = $"Favorita #{rgb:X6}";
+            var button = new Button { Background = new SolidColorBrush(Color.FromRgb(color.R,color.G,color.B)),
+                Width = 32, Height = 26, Margin = new Thickness(2,7,2,0), ToolTip = label };
+            System.Windows.Automation.AutomationProperties.SetName(button,label);
+            button.Click += (s,e) => SelectColor(color);
+            Favorites.Children.Add(button);
+        }
+        UpdateFavoriteToggle();
+    }
+
     void SelectColor(Drawing.Color color)
     {
         hue = color.GetHue() * Math.PI / 180;
@@ -147,6 +210,7 @@ public partial class LightPanel : UserControl
         Canvas.SetTop(Marker, Radius + Math.Sin(hue)*Radius*saturation - Marker.Height/2);
         if (color.ToArgb() == selected.ToArgb() && Wheel.IsMouseCaptured) return;
         selected = color;
+        UpdateFavoriteToggle();
         Sample.Background = new SolidColorBrush(Color.FromRgb(color.R,color.G,color.B));
         Rgb.Text = $"RGB  {color.R} · {color.G} · {color.B}";
         Preview();
