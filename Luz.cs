@@ -57,7 +57,9 @@ class Luz : ApplicationContext
     Luz()
     {
         popup.Controls.Add(new System.Windows.Forms.Integration.ElementHost { Dock = DockStyle.Fill, Child = panel });
-        panel.Dismiss += popup.Hide;
+        panel.MinimizeRequested += popup.Hide;
+        panel.CloseRequested += ExitThread;
+        panel.DragRequested += DragPanel;
         panel.Reconnect += ProcessPending;
         panel.Power += enabled => Enqueue(enabled ? new byte[]{126,4,4,240,0,1,255,0,239}
             : new byte[]{126,4,4,0,0,0,255,0,239}, enabled ? "Comando de ligar enviado" : "Comando de desligar enviado", enabled);
@@ -144,17 +146,38 @@ class Luz : ApplicationContext
             throw new Exception("Falha no envio. Verifique a conexão da fita.");
     }
 
+    Point? chosenPosition;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool ReleaseCapture();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr parameter, IntPtr coordinates);
+
+    void DragPanel()
+    {
+        const uint nonClientLeftButtonDown = 0x00A1;
+        const int caption = 2;
+        var cursor = Cursor.Position;
+        var start = popup.Location;
+        ReleaseCapture();
+        SendMessage(popup.Handle, nonClientLeftButtonDown, new IntPtr(caption),
+            new IntPtr((cursor.Y << 16) | (cursor.X & 0xffff)));
+        if (popup.Location != start) chosenPosition = popup.Location;
+    }
+
     void ShowPanel()
     {
         var cursor = Cursor.Position;
-        var area = Screen.FromPoint(cursor).WorkingArea;
+        var area = Screen.FromPoint(chosenPosition ?? cursor).WorkingArea;
         float scale = popup.DeviceDpi / 96f;
         int width = Math.Min(area.Width, (int)Math.Ceiling(376 * scale));
         panel.ContentStack.Measure(new System.Windows.Size(width / scale, double.PositiveInfinity));
         int height = (int)Math.Ceiling((panel.ContentStack.DesiredSize.Height + 32) * scale);
         popup.ClientSize = new Size(width, Math.Min(area.Height, height));
-        popup.Location = new Point(Math.Clamp(cursor.X-popup.Width,area.Left,area.Right-popup.Width),
-            Math.Clamp(cursor.Y-popup.Height,area.Top,area.Bottom-popup.Height));
+        var target = chosenPosition ?? new Point(cursor.X - popup.Width, cursor.Y - popup.Height);
+        popup.Location = new Point(Math.Clamp(target.X,area.Left,area.Right-popup.Width),
+            Math.Clamp(target.Y,area.Top,area.Bottom-popup.Height));
         popup.Show();
         popup.Activate();
     }

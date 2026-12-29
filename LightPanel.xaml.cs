@@ -11,7 +11,9 @@ public partial class LightPanel : UserControl
     public event Action<bool> Power;
     public event Action<Drawing.Color> ColorSelected;
     public event Action<byte> Brightness;
-    public event Action Dismiss;
+    public event Action CloseRequested;
+    public event Action MinimizeRequested;
+    public event Action DragRequested;
     public event Action Reconnect;
     public enum Link { Offline, Connecting, Online }
     public void ShowConnection(Link state)
@@ -96,7 +98,13 @@ public partial class LightPanel : UserControl
         using var dialog = new Forms.ColorDialog { FullOpen = true, Color = selected };
         if (dialog.ShowDialog(Forms.Form.ActiveForm) == Forms.DialogResult.OK) SelectColor(dialog.Color);
     }
-    void ClosePanel(object s, RoutedEventArgs e) => Dismiss?.Invoke();
+    void ClosePanel(object s, RoutedEventArgs e) => CloseRequested?.Invoke();
+    void MinimizePanel(object s, RoutedEventArgs e) => MinimizeRequested?.Invoke();
+    void GrabTitle(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        DragRequested?.Invoke();
+    }
     void PowerOn(object s, RoutedEventArgs e) => Power?.Invoke(true);
     void PowerOff(object s, RoutedEventArgs e) => Power?.Invoke(false);
 }

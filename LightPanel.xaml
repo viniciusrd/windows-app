@@ -28,7 +28,15 @@
 </UserControl.Resources>
 <ScrollViewer Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
 <StackPanel Name="ContentStack" Margin="18">
-<DockPanel><Button DockPanel.Dock="Right" Content="×" FontSize="19" Padding="9,0" Height="28" AutomationProperties.Name="Fechar painel" Click="ClosePanel"/><TextBlock Text="Luz do monitor" FontSize="25" FontWeight="SemiBold"/></DockPanel>
+<DockPanel LastChildFill="True">
+ <Button DockPanel.Dock="Right" Content="×" FontSize="19" Width="30" Height="28" Padding="0" Margin="4,0,0,0"
+         ToolTip="Fechar o aplicativo" AutomationProperties.Name="Fechar o aplicativo" Click="ClosePanel"/>
+ <Button DockPanel.Dock="Right" Content="−" FontSize="18" Width="30" Height="28" Padding="0"
+         ToolTip="Minimizar para a bandeja" AutomationProperties.Name="Minimizar para a bandeja" Click="MinimizePanel"/>
+ <Border Background="Transparent" Cursor="SizeAll" MouseLeftButtonDown="GrabTitle" ToolTip="Arraste para mover o painel">
+  <TextBlock Text="Luz do monitor" FontSize="25" FontWeight="SemiBold"/>
+ </Border>
+</DockPanel>
 <DockPanel Margin="1,6,0,14" MinHeight="28">
 <Button Name="Retry" DockPanel.Dock="Right" Content="Reconectar" FontSize="12" Padding="10,4" Click="RetryConnection"/>
 <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Name="Indicator" Width="8" Height="8" Fill="#A8B4C4" Margin="0,0,7,0"/><TextBlock Name="ConnectionLabel" Text="Desconectada" FontWeight="SemiBold"/><TextBlock Text="  ·  OF10" Foreground="#A5B2C5"/></StackPanel></DockPanel>
