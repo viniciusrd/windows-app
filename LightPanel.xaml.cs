@@ -39,7 +39,8 @@ public partial class LightPanel : UserControl
         Editor.IsEnabled = false;
         Highlight.Background = segmentColor;
         OnSegment.SizeChanged += (s,e) => MoveHighlight(false);
-        Percent.Text = "100%";
+        LoadAdjustments();
+        Percent.Text = ((int)Intensity.Value) + "%";
         foreach (var (name, color) in new[] {
             ("Vermelho", Drawing.Color.Red), ("Laranja", Drawing.Color.Orange), ("Amarelo", Drawing.Color.Gold),
             ("Verde", Drawing.Color.Lime), ("Ciano", Drawing.Color.Cyan), ("Azul", Drawing.Color.Blue),
@@ -52,12 +53,59 @@ public partial class LightPanel : UserControl
         }
         debounce.Tick += (s,e) => { debounce.Stop(); Brightness?.Invoke((byte)Intensity.Value); };
         Intensity.ValueChanged += (s,e) => {
+            ScheduleSave();
             Percent.Text = ((int)e.NewValue) + "%";
             Preview();
             debounce.Stop();
             debounce.Start();
         };
     }
+    internal Drawing.Color CurrentColor => selected;
+    internal byte CurrentBrightness => (byte)Intensity.Value;
+    internal bool HasAdjustments { get; private set; }
+    bool loadingAdjustments, dirty;
+    readonly System.Windows.Threading.DispatcherTimer saveTimer = new() { Interval = TimeSpan.FromMilliseconds(180) };
+    static readonly string settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Luz do monitor", "ajustes.json");
+    sealed record Adjustments(int? Rgb, int? Brightness);
+
+    void LoadAdjustments()
+    {
+        saveTimer.Tick += (s,e) => FlushAdjustments();
+        loadingAdjustments = true;
+        try {
+            var settings = JsonSerializer.Deserialize<Adjustments>(File.ReadAllText(settingsPath));
+            if (settings?.Rgb is not int rgb || rgb is < 0 or > 0xffffff ||
+                settings.Brightness is not int brightness || brightness is < 0 or > 100) return;
+            Intensity.Value = brightness;
+            SelectColor(Drawing.Color.FromArgb(255, rgb >> 16, rgb >> 8 & 255, rgb & 255));
+            HasAdjustments = true;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) {
+            // First run or unavailable profile. Keep the panel defaults.
+        } finally { loadingAdjustments = false; }
+    }
+
+    void ScheduleSave()
+    {
+        dirty = HasAdjustments = true;
+        saveTimer.Stop();
+        saveTimer.Start();
+    }
+
+    internal void FlushAdjustments()
+    {
+        saveTimer.Stop();
+        if (!dirty) return;
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath));
+            File.WriteAllText(settingsPath + ".tmp", JsonSerializer.Serialize(new Adjustments(selected.ToArgb() & 0xffffff, CurrentBrightness)));
+            File.Move(settingsPath + ".tmp", settingsPath, true);
+            dirty = false;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            Intensity.ToolTip = "Não foi possível salvar os ajustes neste perfil.";
+        }
+    }
+
     readonly SolidColorBrush segmentColor = new(Colors.Transparent);
     bool? powerState;
 
@@ -214,6 +262,7 @@ public partial class LightPanel : UserControl
         Sample.Background = new SolidColorBrush(Color.FromRgb(color.R,color.G,color.B));
         Rgb.Text = $"RGB  {color.R} · {color.G} · {color.B}";
         Preview();
+        if (!loadingAdjustments) ScheduleSave();
         ColorSelected?.Invoke(color);
     }
 

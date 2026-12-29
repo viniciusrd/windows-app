@@ -83,8 +83,8 @@ class Luz : ApplicationContext
             manualPower = true;
             Enqueue(PowerPacket(enabled), enabled);
         };
-        panel.ColorSelected += c => Enqueue(new byte[]{126,0,5,3,c.R,c.G,c.B,0,239});
-        panel.Brightness += value => Enqueue(new byte[]{126,4,1,value,1,255,255,0,239});
+        panel.ColorSelected += c => Enqueue(ColorPacket(c));
+        panel.Brightness += value => Enqueue(BrightnessPacket(value));
         popup.PreviewKeyDown += (s,e) => { if (e.Key == System.Windows.Input.Key.Escape) popup.Hide(); };
         menu.Items.Add("Abrir painel", null, (s,e) => ShowPanel());
         menu.Items.Add("Sair", null, (s,e) => ExitThread());
@@ -103,6 +103,9 @@ class Luz : ApplicationContext
         });
     }
 
+    static byte[] ColorPacket(Color c) => new byte[]{126,0,5,3,c.R,c.G,c.B,0,239};
+    static byte[] BrightnessPacket(byte value) => new byte[]{126,4,1,value,1,255,255,0,239};
+
     void StartAtLogon()
     {
         bool evening = DateTime.Now.Hour >= 18;
@@ -113,8 +116,13 @@ class Luz : ApplicationContext
                 startupRetry.Stop();
                 return;
             }
-            if (evening && !manualPower)
+            if (evening && !manualPower) {
                 pending.AddLast((PowerPacket(true), true));
+                if (panel.HasAdjustments) {
+                    pending.AddLast((ColorPacket(panel.CurrentColor), null));
+                    pending.AddLast((BrightnessPacket(panel.CurrentBrightness), null));
+                }
+            }
             if (await ProcessPending()) startupRetry.Stop();
         };
         startupRetry.Interval = 250;
@@ -128,6 +136,7 @@ class Luz : ApplicationContext
         if (message == endSession && wParam == IntPtr.Zero) endingSession = false;
         if (message != queryEndSession || endingSession || exiting) return IntPtr.Zero;
         endingSession = true;
+        panel.FlushAdjustments();
         pending.Clear();
         pending.AddLast((PowerPacket(false), false));
         _ = ProcessPending();
@@ -324,6 +333,7 @@ class Luz : ApplicationContext
     protected override void ExitThreadCore()
     {
         ReleaseConnection();
+        panel.FlushAdjustments();
         exiting = true;
         startupRetry.Dispose();
         sessionWindow.Dispose();
