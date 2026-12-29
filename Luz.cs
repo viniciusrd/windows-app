@@ -22,7 +22,7 @@ class Luz : ApplicationContext
     readonly Wpf.Window popup = new() {
         WindowStyle = Wpf.WindowStyle.None, ResizeMode = Wpf.ResizeMode.NoResize,
         AllowsTransparency = true, Background = System.Windows.Media.Brushes.Transparent,
-        ShowInTaskbar = false, Topmost = true, Title = "Luz do monitor"
+        ShowInTaskbar = false, Topmost = true, Title = "Painel do Monitor"
     };
     readonly LinkedList<(byte[] packet, bool? power)> pending = new();
     bool running;
@@ -77,7 +77,7 @@ class Luz : ApplicationContext
         panel.MinimizeRequested += popup.Hide;
         panel.CloseRequested += popup.Close;
         panel.DragRequested += DragPanel;
-        panel.ResizeEditor += ResizeEditor;
+        panel.ContentStack.SizeChanged += (s,e) => FitContent(e.NewSize.Height);
         panel.Reconnect += async () => await ProcessPending();
         panel.Power += enabled => {
             manualPower = true;
@@ -89,7 +89,7 @@ class Luz : ApplicationContext
         menu.Items.Add("Abrir painel", null, (s,e) => ShowPanel());
         menu.Items.Add("Sair", null, (s,e) => ExitThread());
         icon.Icon = MonitorIcon();
-        icon.Text = "Luz do monitor · OF10";
+        icon.Text = "Painel do Monitor";
         icon.ContextMenuStrip = menu;
         icon.MouseClick += (s,e) => {
             if (e.Button == MouseButtons.Left) {
@@ -243,7 +243,7 @@ class Luz : ApplicationContext
             File.WriteAllText(temp, JsonSerializer.Serialize(new[] { chosenPosition.Value.X, chosenPosition.Value.Y }));
             File.Move(temp, positionFile, true);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-            icon.ShowBalloonTip(3000, "Luz do monitor", "Não foi possível salvar a posição neste perfil.", ToolTipIcon.Warning);
+            icon.ShowBalloonTip(3000, "Painel do Monitor", "Não foi possível salvar a posição neste perfil.", ToolTipIcon.Warning);
         }
     }
 
@@ -251,30 +251,26 @@ class Luz : ApplicationContext
     {
         popup.DragMove();
         compactTop = null;
-        if (popup.IsVisible) SavePosition();
+        if (popup.IsVisible) { SavePosition(); panel.RefreshDisplay(new WindowInteropHelper(popup).Handle); }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
 
-    double compactHeight;
     double? compactTop;
-    void ResizeEditor(double height, bool opening)
+    void FitContent(double contentHeight)
     {
+        if (!popup.IsVisible) return;
         var origin = popup.PointToScreen(new Wpf.Point());
         var area = Screen.FromPoint(new Point((int)origin.X,(int)origin.Y)).WorkingArea;
         double scale = System.Windows.Media.VisualTreeHelper.GetDpi(popup).DpiScaleY;
-        double desired = compactHeight + height;
-        desired = Math.Min(desired, area.Height / scale);
-        if (opening) compactTop ??= popup.Top;
+        var margin = panel.ContentStack.Margin;
+        double height = Math.Min(contentHeight + margin.Top + margin.Bottom + 2, area.Height / scale);
+        compactTop ??= popup.Top;
         double topLimit = popup.Top + (area.Top - origin.Y) / scale;
-        double bottomLimit = popup.Top + (area.Bottom - origin.Y) / scale - desired;
-        double top = Math.Clamp(compactTop ?? popup.Top, topLimit, Math.Max(topLimit,bottomLimit));
-        LightPanel.Transition(popup,Wpf.Window.TopProperty,top);
-        LightPanel.Transition(popup,Wpf.FrameworkElement.HeightProperty,desired);
-        if (!opening) compactTop = null;
+        popup.Top = Math.Clamp(compactTop.Value, topLimit, Math.Max(topLimit,topLimit + area.Height / scale - height));
+        popup.Height = height;
     }
-
     void ShowPanel()
     {
         var cursor = Cursor.Position;
@@ -288,7 +284,6 @@ class Luz : ApplicationContext
         popup.Width = Math.Min(376, area.Width / scale);
         panel.ContentStack.Measure(new Wpf.Size(popup.Width - 2, double.PositiveInfinity));
         popup.Height = Math.Min(panel.ContentStack.DesiredSize.Height + 2, area.Height / scale);
-        compactHeight = panel.ContentStack.DesiredSize.Height + 2 - panel.Editor.Height;
         int width = Math.Min(area.Width, (int)Math.Ceiling(popup.Width * scale));
         int height = Math.Min(area.Height, (int)Math.Ceiling(popup.Height * scale));
         var target = chosenPosition ?? new Point(cursor.X - width, cursor.Y - height);
@@ -296,6 +291,7 @@ class Luz : ApplicationContext
             Math.Clamp(target.Y,area.Top,area.Bottom-height), width, height, 0x0014);
         popup.Show();
         popup.Activate();
+        panel.RefreshDisplay(handle);
     }
     void Enqueue(byte[] packet, bool? power = null)
     {

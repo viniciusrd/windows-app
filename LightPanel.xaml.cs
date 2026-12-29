@@ -35,10 +35,14 @@ public partial class LightPanel : UserControl
     public LightPanel()
     {
         InitializeComponent();
+        DisplaySlider.ValueChanged += DisplayChanged;
+        IsVisibleChanged += (s,e) => AnimateBacklight(powerState == true);
         LoadFavorites();
         Editor.IsEnabled = false;
         Highlight.Background = segmentColor;
-        OnSegment.SizeChanged += (s,e) => MoveHighlight(false);
+        HdrHighlight.Background = hdrColor;
+        HdrOn.SizeChanged += (s,e) => MoveHighlight(HdrSlide,HdrOn,hdrState,false);
+        OnSegment.SizeChanged += (s,e) => MoveHighlight(Slide,OnSegment,powerState,false);
         LoadAdjustments();
         Percent.Text = ((int)Intensity.Value) + "%";
         foreach (var (name, color) in new[] {
@@ -109,49 +113,83 @@ public partial class LightPanel : UserControl
     readonly SolidColorBrush segmentColor = new(Colors.Transparent);
     bool? powerState;
 
-    void MoveHighlight(bool animate)
+    static void MoveHighlight(TranslateTransform slide, Button on, bool? state, bool animate)
     {
-        double position = powerState == false ? OnSegment.ActualWidth : 0;
-        double current = Slide.X;
-        Slide.BeginAnimation(TranslateTransform.XProperty, null);
-        Slide.X = position;
+        double position = state == false ? on.ActualWidth : 0;
+        double current = slide.X;
+        slide.BeginAnimation(TranslateTransform.XProperty, null);
+        slide.X = position;
         if (animate)
-            Slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(current, position, TimeSpan.FromMilliseconds(220)) {
+            slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(current, position, TimeSpan.FromMilliseconds(220)) {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
             });
     }
     public void ShowPower(bool? enabled)
     {
-        if (powerState == enabled) return;
-        bool transition = powerState.HasValue && enabled.HasValue && IsVisible && SystemParameters.ClientAreaAnimation;
-        powerState = enabled;
-        MoveHighlight(transition);
-        Highlight.Opacity = enabled.HasValue ? 1 : 0;
-        Color current = segmentColor.Color;
-        Color target = ((SolidColorBrush)(enabled == true ? OnSegment.BorderBrush : OffSegment.BorderBrush)).Color;
-        segmentColor.BeginAnimation(SolidColorBrush.ColorProperty, null);
-        segmentColor.Color = target;
-        if (transition)
-            segmentColor.BeginAnimation(SolidColorBrush.ColorProperty,
-                new ColorAnimation(current, target, TimeSpan.FromMilliseconds(220)) { FillBehavior = FillBehavior.Stop });
-        OnSegment.Tag = enabled == true ? "active" : null;
-        OffSegment.Tag = enabled == false ? "active" : null;
-        System.Windows.Automation.AutomationProperties.SetItemStatus(OnSegment, enabled == true ? "Selecionado" : "");
-        System.Windows.Automation.AutomationProperties.SetItemStatus(OffSegment, enabled == false ? "Selecionado" : "");
+        if (powerState == enabled) {
+            if (enabled == true) AnimateBacklight(true);
+            return;
+        }
+        SetSegment(ref powerState,enabled,OnSegment,OffSegment,Highlight,Slide,segmentColor);
         Preview();
+        AnimateBacklight(enabled == true);
     }
 
-    void Preview()
+    bool? hdrState;
+    readonly SolidColorBrush hdrColor = new(Colors.Transparent);
+    void SetSegment(ref bool? previous, bool? enabled, Button on, Button off, Border highlight, TranslateTransform slide, SolidColorBrush brush)
     {
-        double level = Intensity.Value / 100;
-        Glow.Color = Color.FromRgb(selected.R, selected.G, selected.B);
-        Halo.Opacity = powerState == true ? level : 0;
+        bool transition = previous.HasValue && enabled.HasValue && IsVisible && SystemParameters.ClientAreaAnimation;
+        previous = enabled;
+        MoveHighlight(slide,on,enabled,transition);
+        highlight.Opacity = enabled.HasValue ? 1 : 0;
+        Color current = brush.Color;
+        Color target = ((SolidColorBrush)(enabled == true ? on.BorderBrush : off.BorderBrush)).Color;
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+        brush.Color = target;
+        if (transition)
+            brush.BeginAnimation(SolidColorBrush.ColorProperty,
+                new ColorAnimation(current, target, TimeSpan.FromMilliseconds(220)) { FillBehavior = FillBehavior.Stop });
+        on.Tag = enabled == true ? "active" : null;
+        off.Tag = enabled == false ? "active" : null;
+        System.Windows.Automation.AutomationProperties.SetItemStatus(on, enabled == true ? "Selecionado" : "");
+        System.Windows.Automation.AutomationProperties.SetItemStatus(off, enabled == false ? "Selecionado" : "");
     }
+    void AnimateBacklight(bool on)
+    {
+        bool animate = IsVisible && SystemParameters.ClientAreaAnimation;
+        double current = Halo.Opacity;
+        Halo.BeginAnimation(OpacityProperty, null);
+        Halo.Opacity = on ? 1 : 0;
+        if (on && animate && !Flow.HasAnimatedProperties) {
+            Flow.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, -104, TimeSpan.FromSeconds(4.8)) {
+                RepeatBehavior = RepeatBehavior.Forever
+            });
+            Backlight.BeginAnimation(OpacityProperty, new DoubleAnimation(.74, 1, TimeSpan.FromSeconds(1.6)) {
+                AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            });
+        }
+        if (!animate) { StopWave(); return; }
+        var fade = new DoubleAnimation(current, Halo.Opacity, TimeSpan.FromMilliseconds(on ? 520 : 720)) {
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }, FillBehavior = FillBehavior.Stop
+        };
+        if (!on) fade.Completed += (s,e) => { if (powerState != true) StopWave(); };
+        Halo.BeginAnimation(OpacityProperty, fade);
+    }
+
+    void StopWave()
+    {
+        Flow.BeginAnimation(TranslateTransform.XProperty, null);
+        Backlight.BeginAnimation(OpacityProperty, null);
+    }
+
+    void Preview() => Wave.Opacity = Intensity.Value / 100;
     const int Diameter = 184;
     const double Radius = Diameter / 2.0;
     bool expanded;
     double hue, saturation;
-    public event Action<double, bool> ResizeEditor;
+
 
     static Drawing.Color Mix(double angle, double saturation)
     {
@@ -311,11 +349,76 @@ public partial class LightPanel : UserControl
         expanded = !expanded;
         Spectrum.Source ??= MakeWheel();
         double height = expanded ? 226 : 0;
-        ResizeEditor?.Invoke(height, expanded);
+
         Editor.IsEnabled = expanded;
         Customize.Content = expanded ? "Recolher" : "Personalizar…";
         Transition(Editor, HeightProperty, height);
     }
+
+    void RgbLayoutChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is Expander section && section.Template.FindName("Reveal",section) is SectionReveal reveal)
+            reveal.SetExpanded(section.IsExpanded);
+        if (sender == ScreenSection && ScreenSection.IsExpanded && displayWindow != IntPtr.Zero)
+            RefreshDisplay(displayWindow);
+    }
+    IntPtr displayWindow;
+    string hdrDevice;
+    int hdrRevision;
+    async void ChangeHdr(object sender, RoutedEventArgs e) => await ReadHdr(hdrDevice,sender==HdrOn);
+    async System.Threading.Tasks.Task ReadHdr(string deviceName,bool? desired=null)
+    {
+        int revision=++hdrRevision;
+        HdrOn.IsEnabled=HdrOff.IsEnabled=false;
+        var state=await System.Threading.Tasks.Task.Run(()=>DisplayHdr.Access(deviceName,desired));
+        if (revision!=hdrRevision) return;
+        HdrOn.IsEnabled=HdrOff.IsEnabled=state.Enabled.HasValue;
+        HdrStatus.Text=state.Message;
+        MonitorName.Text = state.Monitor;
+        SetSegment(ref hdrState,state.Enabled,HdrOn,HdrOff,HdrHighlight,HdrSlide,hdrColor);
+    }
+
+    IntPtr display;
+    int displayRevision;
+    readonly System.Threading.SemaphoreSlim displayGate = new(1,1);
+    bool updatingDisplay;
+    internal async void RefreshDisplay(IntPtr window)
+    {
+        displayWindow=window;
+        hdrDevice=System.Windows.Forms.Screen.FromHandle(window).DeviceName;
+        _ = ReadHdr(hdrDevice);
+        display = DisplayBrightness.MonitorFromWindow(window,2);
+        int revision = ++displayRevision;
+        DisplaySlider.IsEnabled = false;
+        DisplayPercent.Text = "…";
+        await AccessDisplay(revision,display,null);
+    }
+
+    async void DisplayChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (updatingDisplay || !DisplaySlider.IsEnabled) return;
+        int revision = ++displayRevision;
+        int percent = (int)e.NewValue;
+        DisplayPercent.Text = percent + "%";
+        await System.Threading.Tasks.Task.Delay(100);
+        if (revision == displayRevision) await AccessDisplay(revision,display,percent);
+    }
+
+    async System.Threading.Tasks.Task AccessDisplay(int revision, IntPtr monitor, int? requested)
+    {
+        await displayGate.WaitAsync();
+        try {
+            if (revision != displayRevision) return;
+            int? result = await System.Threading.Tasks.Task.Run(() => DisplayBrightness.Access(monitor,requested));
+            if (revision != displayRevision) return;
+            updatingDisplay = true;
+            DisplayPercent.Text = result.HasValue ? result + "%" : "Indisponível";
+            DisplaySlider.IsEnabled = result.HasValue;
+            if (result.HasValue) DisplaySlider.Value = result.Value;
+            DisplaySlider.ToolTip = result.HasValue ? "Brilho físico da tela" : "Verifique se DDC/CI está ativo no menu do monitor.";
+        } finally { updatingDisplay = false; displayGate.Release(); }
+    }
+
     void ClosePanel(object s, RoutedEventArgs e) => CloseRequested?.Invoke();
     void MinimizePanel(object s, RoutedEventArgs e) => MinimizeRequested?.Invoke();
     void GrabTitle(object sender, System.Windows.Input.MouseButtonEventArgs e)
