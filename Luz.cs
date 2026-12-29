@@ -26,6 +26,13 @@ class Luz : ApplicationContext
     };
     readonly LinkedList<(byte[] packet, string message, bool? power)> pending = new();
     bool running;
+    bool endingSession;
+    bool manualPower;
+    bool exiting;
+    readonly System.Windows.Forms.Timer startupRetry = new() { Interval = 15000 };
+    HwndSource sessionWindow;
+    static byte[] PowerPacket(bool on) => on ? new byte[]{126,4,4,240,0,1,255,0,239}
+        : new byte[]{126,4,4,0,0,0,255,0,239};
     BluetoothLEDevice device;
     GattDeviceService service;
     GattCharacteristic channel;
@@ -71,9 +78,11 @@ class Luz : ApplicationContext
         panel.CloseRequested += popup.Close;
         panel.DragRequested += DragPanel;
         panel.ResizeEditor += ResizeEditor;
-        panel.Reconnect += ProcessPending;
-        panel.Power += enabled => Enqueue(enabled ? new byte[]{126,4,4,240,0,1,255,0,239}
-            : new byte[]{126,4,4,0,0,0,255,0,239}, enabled ? "Comando de ligar enviado" : "Comando de desligar enviado", enabled);
+        panel.Reconnect += async () => await ProcessPending();
+        panel.Power += enabled => {
+            manualPower = true;
+            Enqueue(PowerPacket(enabled), enabled ? "Comando de ligar enviado" : "Comando de desligar enviado", enabled);
+        };
         panel.ColorSelected += c => Enqueue(new byte[]{126,0,5,3,c.R,c.G,c.B,0,239}, "Cor enviada");
         panel.Brightness += value => Enqueue(new byte[]{126,4,1,value,1,255,255,0,239}, "Brilho enviado · " + value + "%");
         popup.PreviewKeyDown += (s,e) => { if (e.Key == System.Windows.Input.Key.Escape) popup.Hide(); };
@@ -88,21 +97,67 @@ class Luz : ApplicationContext
             }
         };
         icon.Visible = true;
+        // A top-level hidden HWND receives session broadcasts even when the panel has never opened.
+        sessionWindow = new HwndSource(new HwndSourceParameters("LuzMonitor.Session") {
+            WindowStyle = 0, Width = 0, Height = 0, HwndSourceHook = SessionMessage
+        });
     }
 
-    static async Task<ulong> FindStrip()
+    void StartAtLogon()
+    {
+        bool evening = DateTime.Now.Hour >= 18;
+        startupRetry.Tick += async (s,e) => {
+            if (running || endingSession || exiting) return;
+            startupRetry.Interval = 15000;
+            if (manualPower && channel != null && device.ConnectionStatus == BluetoothConnectionStatus.Connected) {
+                startupRetry.Stop();
+                return;
+            }
+            if (evening && !manualPower)
+                pending.AddLast((PowerPacket(true), "Comando de ligar enviado", true));
+            if (await ProcessPending()) startupRetry.Stop();
+        };
+        startupRetry.Interval = 250;
+
+        startupRetry.Start();
+    }
+
+    IntPtr SessionMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int queryEndSession = 0x11, endSession = 0x16;
+        if (message == endSession && wParam == IntPtr.Zero) endingSession = false;
+        if (message != queryEndSession || endingSession || exiting) return IntPtr.Zero;
+        endingSession = true;
+        pending.Clear();
+        pending.AddLast((PowerPacket(false), "Comando de desligar enviado", false));
+        _ = ProcessPending();
+        // Keep BLE and UI continuations moving, but always release Windows before the shutdown timeout.
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        while (running && deadline.ElapsedMilliseconds < 3800) {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
+        handled = true;
+        return new IntPtr(1);
+    }
+
+    static async Task<ulong> FindStrip(bool shutdown)
     {
         var addresses = new HashSet<ulong>();
+        var found = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
         watcher.Received += (sender, ev) => {
             var name = ev.Advertisement.LocalName;
             if (name.StartsWith("OF10", StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith("MELK-OF10", StringComparison.OrdinalIgnoreCase))
-                lock (addresses) addresses.Add(ev.BluetoothAddress);
+                lock (addresses) { addresses.Add(ev.BluetoothAddress); found.TrySetResult(true); }
         };
         watcher.Start();
         try {
-            await Task.Delay(4500);
+            if (shutdown) {
+                await Task.WhenAny(found.Task, Task.Delay(1700));
+                if (found.Task.IsCompleted) await Task.Delay(200);
+            } else await Task.Delay(4500);
             if (watcher.Status == BluetoothLEAdvertisementWatcherStatus.Aborted)
                 throw new Exception("Ative o Bluetooth do Windows e tente novamente.");
             lock (addresses) {
@@ -118,7 +173,7 @@ class Luz : ApplicationContext
         if (channel != null && device.ConnectionStatus == BluetoothConnectionStatus.Connected) return;
         ReleaseConnection();
         panel.ShowConnection(LightPanel.Link.Connecting);
-        address ??= await FindStrip();
+        address ??= await FindStrip(endingSession);
         device = await BluetoothLEDevice.FromBluetoothAddressAsync(address.Value);
         if (device == null) throw new Exception("A fita ficou indisponível.");
         var services = await device.GetGattServicesForUuidAsync(BluetoothUuidHelper.FromShortId(0xfff0));
@@ -224,8 +279,8 @@ class Luz : ApplicationContext
         double scale = System.Windows.Media.VisualTreeHelper.GetDpi(popup).DpiScaleX;
         popup.Width = Math.Min(376, area.Width / scale);
         panel.ContentStack.Measure(new Wpf.Size(popup.Width - 2, double.PositiveInfinity));
-        popup.Height = Math.Min(panel.ContentStack.DesiredSize.Height + 32, area.Height / scale);
-        compactHeight = panel.ContentStack.DesiredSize.Height + 32 - panel.Editor.Height;
+        popup.Height = Math.Min(panel.ContentStack.DesiredSize.Height + 2, area.Height / scale);
+        compactHeight = panel.ContentStack.DesiredSize.Height + 2 - panel.Editor.Height;
         int width = Math.Min(area.Width, (int)Math.Ceiling(popup.Width * scale));
         int height = Math.Min(area.Height, (int)Math.Ceiling(popup.Height * scale));
         var target = chosenPosition ?? new Point(cursor.X - width, cursor.Y - height);
@@ -236,25 +291,28 @@ class Luz : ApplicationContext
     }
     void Enqueue(byte[] packet, string message, bool? power = null)
     {
+        if (endingSession || exiting) return;
         if (pending.Last != null && pending.Last.Value.packet[2] == packet[2])
             pending.RemoveLast();
         pending.AddLast((packet,message,power));
-        ProcessPending();
+        _ = ProcessPending();
     }
 
-    async void ProcessPending()
+    async Task<bool> ProcessPending()
     {
-        if (running) return;
+        if (running) return false;
         running = true;
         try {
             panel.Status.Text = channel == null ? "Conectando à fita…" : "Enviando…";
             await Connect();
             panel.Status.Text = "";
+
             while (pending.First != null) {
                 var next = pending.First.Value;
                 pending.RemoveFirst();
                 await Write(next.packet);
                 if (next.power.HasValue) panel.ShowPower(next.power);
+
                 panel.Status.Text = next.message;
             }
         } catch (Exception ex) {
@@ -263,11 +321,16 @@ class Luz : ApplicationContext
             address = null;
             panel.ShowConnection(LightPanel.Link.Offline);
             panel.Status.Text = ex.Message;
+            return false;
         } finally { running = false; }
+        return true;
     }
     protected override void ExitThreadCore()
     {
         ReleaseConnection();
+        exiting = true;
+        startupRetry.Dispose();
+        sessionWindow.Dispose();
         icon.Visible = false;
         icon.Dispose();
         if (popup.IsVisible) popup.Hide();
@@ -285,6 +348,7 @@ class Luz : ApplicationContext
             Application.EnableVisualStyles();
             var app = new Luz();
             if (Array.IndexOf(args, "--painel") >= 0) app.ShowPanel();
+            if (Array.IndexOf(args, "--logon") >= 0) app.StartAtLogon();
             Application.Run(app);
         }
     }

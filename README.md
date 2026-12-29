@@ -7,3 +7,7 @@ A primeira compilação requer o SDK .NET 8. O executável compilado usa o .NET 
 O controle anterior pelo navegador continua disponível em **index.html**.
 
 [Referência do perfil MELK-OF10](https://github.com/dave-code-ruiz/elkbledom/blob/main/custom_components/elkbledom/models.json)
+
+### Automação no Windows
+
+Execute **Ativar-Inicializacao.ps1** após compilar para registrar o widget no login do usuário atual. Ao entrar no Windows ele procura a OF10 em segundo plano e tenta novamente se o Bluetooth ainda estiver inicializando. A partir das 18h no horário local da entrada, envia também o comando de ligar. Antes disso, apenas conecta. Durante o encerramento normal da sessão, o widget em execução tenta apagar a fita antes que o Windows encerre o Bluetooth.

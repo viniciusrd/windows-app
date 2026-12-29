@@ -90,6 +90,10 @@
 <DockPanel><TextBlock Name="Percent" DockPanel.Dock="Right" Foreground="#A3EBDA" FontWeight="SemiBold"/><TextBlock Text="Brilho" FontWeight="SemiBold"/></DockPanel>
 <Slider Name="Intensity" Minimum="0" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,7,0,0" AutomationProperties.Name="Brilho da fita"/>
 </StackPanel></Border>
-<TextBlock Name="Status" Foreground="#ADBBCD" FontSize="12" Margin="2,7,2,0" TextWrapping="Wrap"/>
+<TextBlock Name="Status" Foreground="#ADBBCD" FontSize="12" Margin="2,5,2,0" TextWrapping="Wrap">
+ <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+  <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+ </Style.Triggers></Style></TextBlock.Style>
+</TextBlock>
 </StackPanel></ScrollViewer></Border>
 </UserControl>
