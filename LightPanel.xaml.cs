@@ -11,6 +11,15 @@ public partial class LightPanel : UserControl
     public event Action<Drawing.Color> ColorSelected;
     public event Action<byte> Brightness;
     public event Action Dismiss;
+    public event Action Reconnect;
+    public enum Link { Offline, Connecting, Online }
+    public void ShowConnection(Link state)
+    {
+        ConnectionLabel.Text = state switch { Link.Online => "Conectada", Link.Connecting => "Conectando…", _ => "Desconectada" };
+        Indicator.Fill = state switch { Link.Online => Brushes.Aquamarine, Link.Connecting => Brushes.Gold, _ => Brushes.LightSlateGray };
+        Retry.Visibility = state == Link.Offline ? Visibility.Visible : Visibility.Collapsed;
+    }
+    void RetryConnection(object sender, RoutedEventArgs e) => Reconnect?.Invoke();
     Drawing.Color selected = Drawing.Color.White;
     readonly System.Windows.Threading.DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(90) };
 
@@ -51,3 +60,4 @@ public partial class LightPanel : UserControl
     void PowerOn(object s, RoutedEventArgs e) => Power?.Invoke(true);
     void PowerOff(object s, RoutedEventArgs e) => Power?.Invoke(false);
 }
+

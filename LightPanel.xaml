@@ -4,19 +4,35 @@
  <Setter Property="Background" Value="#2B3240"/><Setter Property="Foreground" Value="#F1F5FA"/><Setter Property="Padding" Value="12,7"/><Setter Property="Cursor" Value="Hand"/>
  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".82"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".62"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
 </Style>
+<Style TargetType="ScrollBar">
+ <Setter Property="Width" Value="8"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+ <Track Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" IsEnabled="{TemplateBinding IsEnabled}">
+ <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+ <Track.Thumb><Thumb MinHeight="18"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="#526176" Margin="2,1" CornerRadius="2"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+ <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+ </Track></ControlTemplate></Setter.Value></Setter>
+</Style>
 </UserControl.Resources>
-<ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="22,18">
-<DockPanel><Button DockPanel.Dock="Right" Content="×" FontSize="18" Padding="10,1" AutomationProperties.Name="Fechar painel" Click="ClosePanel"/><TextBlock Text="Luz do monitor" FontSize="23" FontWeight="SemiBold"/></DockPanel>
-<TextBlock Text="Fita RGB  ·  OF10" Foreground="#A5B2C5" Margin="0,2,0,14"/>
-<Border CornerRadius="12" ClipToBounds="True"><Grid Height="82">
-<Grid.Background><RadialGradientBrush RadiusX=".7" RadiusY=".95"><GradientStop x:Name="Glow" Color="#639B94"/><GradientStop Offset="1" Color="#202631"/></RadialGradientBrush></Grid.Background>
-<StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"><Border Width="76" Height="42" BorderThickness="2" BorderBrush="#A1B0C2" Background="#151C26" CornerRadius="4"/><Rectangle Height="4" Width="4" Fill="#A1B0C2"/><Rectangle Height="2" Width="25" Fill="#A1B0C2"/></StackPanel>
+<ScrollViewer Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+<StackPanel Name="ContentStack" Margin="18">
+<DockPanel><Button DockPanel.Dock="Right" Content="×" FontSize="19" Padding="9,0" Height="28" AutomationProperties.Name="Fechar painel" Click="ClosePanel"/><TextBlock Text="Luz do monitor" FontSize="25" FontWeight="SemiBold"/></DockPanel>
+<DockPanel Margin="1,6,0,14" MinHeight="28">
+<Button Name="Retry" DockPanel.Dock="Right" Content="Reconectar" FontSize="12" Padding="10,4" Click="RetryConnection"/>
+<StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Ellipse Name="Indicator" Width="8" Height="8" Fill="#A8B4C4" Margin="0,0,7,0"/><TextBlock Name="ConnectionLabel" Text="Desconectada" FontWeight="SemiBold"/><TextBlock Text="  ·  OF10" Foreground="#A5B2C5"/></StackPanel></DockPanel>
+<Border Background="#202733" CornerRadius="14" Padding="14,12">
+<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="78"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<Grid><Grid.Background><RadialGradientBrush><GradientStop x:Name="Glow" Color="#639B94"/><GradientStop Offset="1" Color="#202733"/></RadialGradientBrush></Grid.Background>
+<StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"><Border Width="44" Height="25" BorderThickness="2" BorderBrush="#CEDCE8" Background="#151C26" CornerRadius="3"/><Rectangle Height="3" Width="4" Fill="#CEDCE8"/><Rectangle Height="2" Width="16" Fill="#CEDCE8"/></StackPanel></Grid>
+<UniformGrid Grid.Column="1" Columns="2" Margin="12,0,0,0"><Button Content="Ligar" Background="#A3EBDA" Foreground="#122C29" Margin="0,0,3,0" Click="PowerOn"/><Button Content="Desligar" Margin="3,0,0,0" Click="PowerOff"/></UniformGrid>
 </Grid></Border>
-<UniformGrid Columns="2" Margin="0,12,0,16"><Button Content="Ligar" Background="#A3EBDA" Foreground="#122C29" Margin="0,0,4,0" Click="PowerOn"/><Button Content="Desligar" Margin="4,0,0,0" Click="PowerOff"/></UniformGrid>
-<DockPanel><Button DockPanel.Dock="Right" Content="Personalizar…" Padding="9,3" Click="Choose"/><TextBlock Text="Cor" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
-<UniformGrid Name="Swatches" Rows="1" Margin="0,9,0,15"/>
-<DockPanel><TextBlock Name="Percent" DockPanel.Dock="Right" Foreground="#A3EBDA"/><TextBlock Text="Brilho" FontWeight="SemiBold"/></DockPanel>
-<Slider Name="Intensity" Minimum="0" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,8,0,9" AutomationProperties.Name="Brilho da fita"/>
-<TextBlock Name="Status" Text="Pronto para conectar" Foreground="#ADBBCD" FontSize="12" TextWrapping="Wrap"/>
+<Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0">
+<StackPanel><DockPanel><Button DockPanel.Dock="Right" Content="Personalizar…" FontSize="12" Padding="9,4" Click="Choose"/><TextBlock Text="Cor da luz" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+<UniformGrid Name="Swatches" Rows="1" Margin="0,9,0,0"/>
+<Border Height="1" Background="#354050" Margin="0,14,0,10"/>
+<DockPanel><TextBlock Name="Percent" DockPanel.Dock="Right" Foreground="#A3EBDA" FontWeight="SemiBold"/><TextBlock Text="Brilho" FontWeight="SemiBold"/></DockPanel>
+<Slider Name="Intensity" Minimum="0" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,7,0,0" AutomationProperties.Name="Brilho da fita"/>
+</StackPanel></Border>
+<TextBlock Name="Status" Foreground="#ADBBCD" FontSize="12" Margin="2,7,2,0" TextWrapping="Wrap"/>
 </StackPanel></ScrollViewer>
 </UserControl>

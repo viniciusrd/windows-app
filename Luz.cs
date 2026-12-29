@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
@@ -26,6 +26,7 @@ class Luz : ApplicationContext
 
     void ReleaseConnection()
     {
+        if (device != null) device.ConnectionStatusChanged -= ConnectionChanged;
         channel = null;
         service?.Dispose();
         service = null;
@@ -57,6 +58,7 @@ class Luz : ApplicationContext
     {
         popup.Controls.Add(new System.Windows.Forms.Integration.ElementHost { Dock = DockStyle.Fill, Child = panel });
         panel.Dismiss += popup.Hide;
+        panel.Reconnect += ProcessPending;
         panel.Power += enabled => Enqueue(enabled ? new byte[]{126,4,4,240,0,1,255,0,239}
             : new byte[]{126,4,4,0,0,0,255,0,239}, enabled ? "Comando de ligar enviado" : "Comando de desligar enviado");
         panel.ColorSelected += c => Enqueue(new byte[]{126,0,5,3,c.R,c.G,c.B,0,239}, "Cor enviada");
@@ -103,6 +105,7 @@ class Luz : ApplicationContext
     {
         if (channel != null && device.ConnectionStatus == BluetoothConnectionStatus.Connected) return;
         ReleaseConnection();
+        panel.ShowConnection(LightPanel.Link.Connecting);
         address ??= await FindStrip();
         device = await BluetoothLEDevice.FromBluetoothAddressAsync(address.Value);
         if (device == null) throw new Exception("A fita ficou indisponível.");
@@ -116,6 +119,21 @@ class Luz : ApplicationContext
         channel = result.Characteristics[0];
         await Write(new byte[]{126,7,131});
         await Write(new byte[]{126,4,4});
+        device.ConnectionStatusChanged += ConnectionChanged;
+        UpdateLink(device);
+    }
+
+    void ConnectionChanged(BluetoothLEDevice sender, object args)
+    {
+        panel.Dispatcher.BeginInvoke(new Action(() => UpdateLink(sender)));
+    }
+
+    void UpdateLink(BluetoothLEDevice sender)
+    {
+        if (!ReferenceEquals(device, sender) || channel == null) return;
+        bool online = sender.ConnectionStatus == BluetoothConnectionStatus.Connected;
+        panel.ShowConnection(online ? LightPanel.Link.Online : LightPanel.Link.Offline);
+        if (!online) panel.Status.Text = "";
     }
 
     async Task Write(byte[] bytes)
@@ -131,23 +149,32 @@ class Luz : ApplicationContext
         var cursor = Cursor.Position;
         var area = Screen.FromPoint(cursor).WorkingArea;
         float scale = popup.DeviceDpi / 96f;
-        popup.Size = new Size(Math.Min(area.Width,(int)(350*scale)),Math.Min(area.Height,(int)(386*scale)));
+        int width = Math.Min(area.Width, (int)Math.Ceiling(376 * scale));
+        panel.ContentStack.Measure(new System.Windows.Size(width / scale, double.PositiveInfinity));
+        int height = (int)Math.Ceiling((panel.ContentStack.DesiredSize.Height + 32) * scale);
+        popup.ClientSize = new Size(width, Math.Min(area.Height, height));
         popup.Location = new Point(Math.Clamp(cursor.X-popup.Width,area.Left,area.Right-popup.Width),
             Math.Clamp(cursor.Y-popup.Height,area.Top,area.Bottom-popup.Height));
         popup.Show();
         popup.Activate();
     }
 
-    async void Enqueue(byte[] packet, string message)
+    void Enqueue(byte[] packet, string message)
     {
         if (pending.Last != null && pending.Last.Value.packet[2] == packet[2])
             pending.RemoveLast();
         pending.AddLast((packet,message));
+        ProcessPending();
+    }
+
+    async void ProcessPending()
+    {
         if (running) return;
         running = true;
         try {
             panel.Status.Text = channel == null ? "Conectando à fita…" : "Enviando…";
             await Connect();
+            panel.Status.Text = "";
             while (pending.First != null) {
                 var next = pending.First.Value;
                 pending.RemoveFirst();
@@ -158,6 +185,7 @@ class Luz : ApplicationContext
             pending.Clear();
             ReleaseConnection();
             address = null;
+            panel.ShowConnection(LightPanel.Link.Offline);
             panel.Status.Text = ex.Message;
         } finally { running = false; }
     }
@@ -185,3 +213,4 @@ class Luz : ApplicationContext
         }
     }
 }
+
