@@ -150,7 +150,7 @@ public partial class LightPanel : UserControl
         } catch (FileNotFoundException) {
         } catch (DirectoryNotFoundException) {
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) {
-            Status.Text = "Não foi possível carregar as favoritas.";
+            Favorites.ToolTip = "Não foi possível carregar as favoritas.";
         }
         RenderFavorites();
     }
@@ -173,7 +173,7 @@ public partial class LightPanel : UserControl
             File.WriteAllText(favoritesPath + ".tmp", JsonSerializer.Serialize(updated));
             File.Move(favoritesPath + ".tmp", favoritesPath, true);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-            Status.Text = "Não foi possível salvar as favoritas neste perfil.";
+            FavoriteToggle.ToolTip = "Não foi possível salvar as favoritas neste perfil.";
             return;
         }
         favorites.Clear();

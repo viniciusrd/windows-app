@@ -16,18 +16,9 @@
   </Trigger>
  </Style.Triggers>
 </Style>
-<Style TargetType="ScrollBar">
- <Setter Property="Width" Value="8"/>
- <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
- <Track Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True" IsEnabled="{TemplateBinding IsEnabled}">
- <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
- <Track.Thumb><Thumb MinHeight="18"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="#526176" Margin="2,1" CornerRadius="2"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
- <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
- </Track></ControlTemplate></Setter.Value></Setter>
-</Style>
 </UserControl.Resources>
-<Border CornerRadius="18" Background="#E6141820" BorderBrush="#70475769" BorderThickness="1"><ScrollViewer Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-<StackPanel Name="ContentStack" Margin="18">
+<Border CornerRadius="18" Background="#E6141820" BorderBrush="#70475769" BorderThickness="1"><Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Top">
+<StackPanel Name="ContentStack" Width="338" Margin="18">
 <DockPanel LastChildFill="True">
  <Button DockPanel.Dock="Right" Content="×" FontSize="19" Width="30" Height="28" Padding="0" Margin="4,0,0,0"
          ToolTip="Fechar o aplicativo" AutomationProperties.Name="Fechar o aplicativo" Click="ClosePanel"/>
@@ -90,10 +81,5 @@
 <DockPanel><TextBlock Name="Percent" DockPanel.Dock="Right" Foreground="#A3EBDA" FontWeight="SemiBold"/><TextBlock Text="Brilho" FontWeight="SemiBold"/></DockPanel>
 <Slider Name="Intensity" Minimum="0" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,7,0,0" AutomationProperties.Name="Brilho da fita"/>
 </StackPanel></Border>
-<TextBlock Name="Status" Foreground="#ADBBCD" FontSize="12" Margin="2,5,2,0" TextWrapping="Wrap">
- <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-  <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
- </Style.Triggers></Style></TextBlock.Style>
-</TextBlock>
-</StackPanel></ScrollViewer></Border>
+</StackPanel></Viewbox></Border>
 </UserControl>

@@ -24,7 +24,7 @@ class Luz : ApplicationContext
         AllowsTransparency = true, Background = System.Windows.Media.Brushes.Transparent,
         ShowInTaskbar = false, Topmost = true, Title = "Luz do monitor"
     };
-    readonly LinkedList<(byte[] packet, string message, bool? power)> pending = new();
+    readonly LinkedList<(byte[] packet, bool? power)> pending = new();
     bool running;
     bool endingSession;
     bool manualPower;
@@ -81,10 +81,10 @@ class Luz : ApplicationContext
         panel.Reconnect += async () => await ProcessPending();
         panel.Power += enabled => {
             manualPower = true;
-            Enqueue(PowerPacket(enabled), enabled ? "Comando de ligar enviado" : "Comando de desligar enviado", enabled);
+            Enqueue(PowerPacket(enabled), enabled);
         };
-        panel.ColorSelected += c => Enqueue(new byte[]{126,0,5,3,c.R,c.G,c.B,0,239}, "Cor enviada");
-        panel.Brightness += value => Enqueue(new byte[]{126,4,1,value,1,255,255,0,239}, "Brilho enviado · " + value + "%");
+        panel.ColorSelected += c => Enqueue(new byte[]{126,0,5,3,c.R,c.G,c.B,0,239});
+        panel.Brightness += value => Enqueue(new byte[]{126,4,1,value,1,255,255,0,239});
         popup.PreviewKeyDown += (s,e) => { if (e.Key == System.Windows.Input.Key.Escape) popup.Hide(); };
         menu.Items.Add("Abrir painel", null, (s,e) => ShowPanel());
         menu.Items.Add("Sair", null, (s,e) => ExitThread());
@@ -114,7 +114,7 @@ class Luz : ApplicationContext
                 return;
             }
             if (evening && !manualPower)
-                pending.AddLast((PowerPacket(true), "Comando de ligar enviado", true));
+                pending.AddLast((PowerPacket(true), true));
             if (await ProcessPending()) startupRetry.Stop();
         };
         startupRetry.Interval = 250;
@@ -129,7 +129,7 @@ class Luz : ApplicationContext
         if (message != queryEndSession || endingSession || exiting) return IntPtr.Zero;
         endingSession = true;
         pending.Clear();
-        pending.AddLast((PowerPacket(false), "Comando de desligar enviado", false));
+        pending.AddLast((PowerPacket(false), false));
         _ = ProcessPending();
         // Keep BLE and UI continuations moving, but always release Windows before the shutdown timeout.
         var deadline = System.Diagnostics.Stopwatch.StartNew();
@@ -200,7 +200,6 @@ class Luz : ApplicationContext
         if (!ReferenceEquals(device, sender) || channel == null) return;
         bool online = sender.ConnectionStatus == BluetoothConnectionStatus.Connected;
         panel.ShowConnection(online ? LightPanel.Link.Online : LightPanel.Link.Offline);
-        if (!online) panel.Status.Text = "";
     }
 
     async Task Write(byte[] bytes)
@@ -235,7 +234,7 @@ class Luz : ApplicationContext
             File.WriteAllText(temp, JsonSerializer.Serialize(new[] { chosenPosition.Value.X, chosenPosition.Value.Y }));
             File.Move(temp, positionFile, true);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-            panel.Status.Text = "Não foi possível salvar a posição neste perfil.";
+            icon.ShowBalloonTip(3000, "Luz do monitor", "Não foi possível salvar a posição neste perfil.", ToolTipIcon.Warning);
         }
     }
 
@@ -289,12 +288,12 @@ class Luz : ApplicationContext
         popup.Show();
         popup.Activate();
     }
-    void Enqueue(byte[] packet, string message, bool? power = null)
+    void Enqueue(byte[] packet, bool? power = null)
     {
         if (endingSession || exiting) return;
         if (pending.Last != null && pending.Last.Value.packet[2] == packet[2])
             pending.RemoveLast();
-        pending.AddLast((packet,message,power));
+        pending.AddLast((packet,power));
         _ = ProcessPending();
     }
 
@@ -303,9 +302,7 @@ class Luz : ApplicationContext
         if (running) return false;
         running = true;
         try {
-            panel.Status.Text = channel == null ? "Conectando à fita…" : "Enviando…";
             await Connect();
-            panel.Status.Text = "";
 
             while (pending.First != null) {
                 var next = pending.First.Value;
@@ -313,14 +310,13 @@ class Luz : ApplicationContext
                 await Write(next.packet);
                 if (next.power.HasValue) panel.ShowPower(next.power);
 
-                panel.Status.Text = next.message;
             }
         } catch (Exception ex) {
             pending.Clear();
             ReleaseConnection();
             address = null;
             panel.ShowConnection(LightPanel.Link.Offline);
-            panel.Status.Text = ex.Message;
+            panel.Retry.ToolTip = ex.Message;
             return false;
         } finally { running = false; }
         return true;
