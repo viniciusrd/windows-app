@@ -96,7 +96,12 @@ public partial class LightPanel : UserControl
     void Choose(object s, RoutedEventArgs e)
     {
         using var dialog = new Forms.ColorDialog { FullOpen = true, Color = selected };
-        if (dialog.ShowDialog(Forms.Form.ActiveForm) == Forms.DialogResult.OK) SelectColor(dialog.Color);
+        var handle = new System.Windows.Interop.WindowInteropHelper(Window.GetWindow(this)).Handle;
+        var owner = new Forms.NativeWindow();
+        owner.AssignHandle(handle);
+        try {
+            if (dialog.ShowDialog(owner) == Forms.DialogResult.OK) SelectColor(dialog.Color);
+        } finally { owner.ReleaseHandle(); }
     }
     void ClosePanel(object s, RoutedEventArgs e) => CloseRequested?.Invoke();
     void MinimizePanel(object s, RoutedEventArgs e) => MinimizeRequested?.Invoke();

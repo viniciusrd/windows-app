@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
+using System.Text.Json;
+using System.Windows.Interop;
+using Wpf = System.Windows;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -15,8 +19,11 @@ class Luz : ApplicationContext
     readonly NotifyIcon icon = new NotifyIcon();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly LightPanel panel = new();
-    readonly Form popup = new() { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false,
-        StartPosition = FormStartPosition.Manual, TopMost = true, Text = "Luz do monitor" };
+    readonly Wpf.Window popup = new() {
+        WindowStyle = Wpf.WindowStyle.None, ResizeMode = Wpf.ResizeMode.NoResize,
+        AllowsTransparency = true, Background = System.Windows.Media.Brushes.Transparent,
+        ShowInTaskbar = false, Topmost = true, Title = "Luz do monitor"
+    };
     readonly LinkedList<(byte[] packet, string message, bool? power)> pending = new();
     bool running;
     BluetoothLEDevice device;
@@ -56,17 +63,19 @@ class Luz : ApplicationContext
 
     Luz()
     {
-        popup.Controls.Add(new System.Windows.Forms.Integration.ElementHost { Dock = DockStyle.Fill, Child = panel });
+        popup.Content = panel;
+        System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(popup);
+        popup.Closing += (s,e) => { if (popup.IsVisible) SavePosition(); };
+        popup.Closed += (s,e) => ExitThread();
         panel.MinimizeRequested += popup.Hide;
-        panel.CloseRequested += ExitThread;
+        panel.CloseRequested += popup.Close;
         panel.DragRequested += DragPanel;
         panel.Reconnect += ProcessPending;
         panel.Power += enabled => Enqueue(enabled ? new byte[]{126,4,4,240,0,1,255,0,239}
             : new byte[]{126,4,4,0,0,0,255,0,239}, enabled ? "Comando de ligar enviado" : "Comando de desligar enviado", enabled);
         panel.ColorSelected += c => Enqueue(new byte[]{126,0,5,3,c.R,c.G,c.B,0,239}, "Cor enviada");
         panel.Brightness += value => Enqueue(new byte[]{126,4,1,value,1,255,255,0,239}, "Brilho enviado · " + value + "%");
-        popup.KeyPreview = true;
-        popup.KeyDown += (s,e) => { if (e.KeyCode == Keys.Escape) popup.Hide(); };
+        popup.PreviewKeyDown += (s,e) => { if (e.Key == System.Windows.Input.Key.Escape) popup.Hide(); };
         menu.Items.Add("Abrir painel", null, (s,e) => ShowPanel());
         menu.Items.Add("Sair", null, (s,e) => ExitThread());
         icon.Icon = MonitorIcon();
@@ -74,7 +83,7 @@ class Luz : ApplicationContext
         icon.ContextMenuStrip = menu;
         icon.MouseClick += (s,e) => {
             if (e.Button == MouseButtons.Left) {
-                if (popup.Visible) popup.Hide(); else ShowPanel();
+                if (popup.IsVisible) popup.Hide(); else ShowPanel();
             }
         };
         icon.Visible = true;
@@ -146,42 +155,64 @@ class Luz : ApplicationContext
             throw new Exception("Falha no envio. Verifique a conexão da fita.");
     }
 
-    Point? chosenPosition;
+    static readonly string positionFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Luz do monitor", "posicao.json");
+    Point? chosenPosition = LoadPosition();
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    static extern bool ReleaseCapture();
+    static Point? LoadPosition()
+    {
+        try {
+            var xy = JsonSerializer.Deserialize<int[]>(File.ReadAllText(positionFile));
+            return xy is { Length: 2 } ? new Point(xy[0], xy[1]) : null;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) {
+            return null;
+        }
+    }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr parameter, IntPtr coordinates);
+    void SavePosition()
+    {
+        var origin = popup.PointToScreen(new Wpf.Point(0, 0));
+        chosenPosition = new Point((int)Math.Round(origin.X), (int)Math.Round(origin.Y));
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(positionFile));
+            string temp = positionFile + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(new[] { chosenPosition.Value.X, chosenPosition.Value.Y }));
+            File.Move(temp, positionFile, true);
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+            panel.Status.Text = "Não foi possível salvar a posição neste perfil.";
+        }
+    }
 
     void DragPanel()
     {
-        const uint nonClientLeftButtonDown = 0x00A1;
-        const int caption = 2;
-        var cursor = Cursor.Position;
-        var start = popup.Location;
-        ReleaseCapture();
-        SendMessage(popup.Handle, nonClientLeftButtonDown, new IntPtr(caption),
-            new IntPtr((cursor.Y << 16) | (cursor.X & 0xffff)));
-        if (popup.Location != start) chosenPosition = popup.Location;
+        popup.DragMove();
+        if (popup.IsVisible) SavePosition();
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
 
     void ShowPanel()
     {
         var cursor = Cursor.Position;
         var area = Screen.FromPoint(chosenPosition ?? cursor).WorkingArea;
-        float scale = popup.DeviceDpi / 96f;
-        int width = Math.Min(area.Width, (int)Math.Ceiling(376 * scale));
-        panel.ContentStack.Measure(new System.Windows.Size(width / scale, double.PositiveInfinity));
-        int height = (int)Math.Ceiling((panel.ContentStack.DesiredSize.Height + 32) * scale);
-        popup.ClientSize = new Size(width, Math.Min(area.Height, height));
-        var target = chosenPosition ?? new Point(cursor.X - popup.Width, cursor.Y - popup.Height);
-        popup.Location = new Point(Math.Clamp(target.X,area.Left,area.Right-popup.Width),
-            Math.Clamp(target.Y,area.Top,area.Bottom-popup.Height));
+        var handle = new WindowInteropHelper(popup).EnsureHandle();
+        const uint keepSizeOrderAndFocus = 0x0015;
+        var anchor = chosenPosition ?? cursor;
+        SetWindowPos(handle, IntPtr.Zero, Math.Clamp(anchor.X,area.Left,area.Right-1),
+            Math.Clamp(anchor.Y,area.Top,area.Bottom-1), 0, 0, keepSizeOrderAndFocus);
+        double scale = System.Windows.Media.VisualTreeHelper.GetDpi(popup).DpiScaleX;
+        popup.Width = Math.Min(376, area.Width / scale);
+        panel.ContentStack.Measure(new Wpf.Size(popup.Width - 2, double.PositiveInfinity));
+        popup.Height = Math.Min(panel.ContentStack.DesiredSize.Height + 32, area.Height / scale);
+        int width = Math.Min(area.Width, (int)Math.Ceiling(popup.Width * scale));
+        int height = Math.Min(area.Height, (int)Math.Ceiling(popup.Height * scale));
+        var target = chosenPosition ?? new Point(cursor.X - width, cursor.Y - height);
+        SetWindowPos(handle, IntPtr.Zero, Math.Clamp(target.X,area.Left,area.Right-width),
+            Math.Clamp(target.Y,area.Top,area.Bottom-height), width, height, 0x0014);
         popup.Show();
         popup.Activate();
     }
-
     void Enqueue(byte[] packet, string message, bool? power = null)
     {
         if (pending.Last != null && pending.Last.Value.packet[2] == packet[2])
@@ -218,7 +249,7 @@ class Luz : ApplicationContext
         ReleaseConnection();
         icon.Visible = false;
         icon.Dispose();
-        popup.Dispose();
+        if (popup.IsVisible) popup.Hide();
         menu.Dispose();
         base.ExitThreadCore();
     }
