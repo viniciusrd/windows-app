@@ -1,0 +1,22 @@
+<UserControl x:Class="LightPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#141820" Foreground="#F1F5FA" FontFamily="Segoe UI" FontSize="14">
+<UserControl.Resources>
+<Style TargetType="Button">
+ <Setter Property="Background" Value="#2B3240"/><Setter Property="Foreground" Value="#F1F5FA"/><Setter Property="Padding" Value="12,7"/><Setter Property="Cursor" Value="Hand"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".82"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".62"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+</Style>
+</UserControl.Resources>
+<ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="22,18">
+<DockPanel><Button DockPanel.Dock="Right" Content="×" FontSize="18" Padding="10,1" AutomationProperties.Name="Fechar painel" Click="ClosePanel"/><TextBlock Text="Luz do monitor" FontSize="23" FontWeight="SemiBold"/></DockPanel>
+<TextBlock Text="Fita RGB  ·  OF10" Foreground="#A5B2C5" Margin="0,2,0,14"/>
+<Border CornerRadius="12" ClipToBounds="True"><Grid Height="82">
+<Grid.Background><RadialGradientBrush RadiusX=".7" RadiusY=".95"><GradientStop x:Name="Glow" Color="#639B94"/><GradientStop Offset="1" Color="#202631"/></RadialGradientBrush></Grid.Background>
+<StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"><Border Width="76" Height="42" BorderThickness="2" BorderBrush="#A1B0C2" Background="#151C26" CornerRadius="4"/><Rectangle Height="4" Width="4" Fill="#A1B0C2"/><Rectangle Height="2" Width="25" Fill="#A1B0C2"/></StackPanel>
+</Grid></Border>
+<UniformGrid Columns="2" Margin="0,12,0,16"><Button Content="Ligar" Background="#A3EBDA" Foreground="#122C29" Margin="0,0,4,0" Click="PowerOn"/><Button Content="Desligar" Margin="4,0,0,0" Click="PowerOff"/></UniformGrid>
+<DockPanel><Button DockPanel.Dock="Right" Content="Personalizar…" Padding="9,3" Click="Choose"/><TextBlock Text="Cor" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+<UniformGrid Name="Swatches" Rows="1" Margin="0,9,0,15"/>
+<DockPanel><TextBlock Name="Percent" DockPanel.Dock="Right" Foreground="#A3EBDA"/><TextBlock Text="Brilho" FontWeight="SemiBold"/></DockPanel>
+<Slider Name="Intensity" Minimum="0" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,8,0,9" AutomationProperties.Name="Brilho da fita"/>
+<TextBlock Name="Status" Text="Pronto para conectar" Foreground="#ADBBCD" FontSize="12" TextWrapping="Wrap"/>
+</StackPanel></ScrollViewer>
+</UserControl>

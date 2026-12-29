@@ -1,0 +1,53 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Forms = System.Windows.Forms;
+using Drawing = System.Drawing;
+
+public partial class LightPanel : UserControl
+{
+    public event Action<bool> Power;
+    public event Action<Drawing.Color> ColorSelected;
+    public event Action<byte> Brightness;
+    public event Action Dismiss;
+    Drawing.Color selected = Drawing.Color.White;
+    readonly System.Windows.Threading.DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(90) };
+
+    public LightPanel()
+    {
+        InitializeComponent();
+        Percent.Text = "100%";
+        foreach (var (name, color) in new[] {
+            ("Vermelho", Drawing.Color.Red), ("Laranja", Drawing.Color.Orange), ("Amarelo", Drawing.Color.Gold),
+            ("Verde", Drawing.Color.Lime), ("Ciano", Drawing.Color.Cyan), ("Azul", Drawing.Color.Blue),
+            ("Magenta", Drawing.Color.Magenta), ("Branco", Drawing.Color.White) }) {
+            var button = new Button { Background = new SolidColorBrush(Color.FromRgb(color.R,color.G,color.B)),
+                ToolTip = name, Height = 28, Margin = new Thickness(2,0,2,0) };
+            System.Windows.Automation.AutomationProperties.SetName(button,name);
+            button.Click += (s,e) => SelectColor(color);
+            Swatches.Children.Add(button);
+        }
+        debounce.Tick += (s,e) => { debounce.Stop(); Brightness?.Invoke((byte)Intensity.Value); };
+        Intensity.ValueChanged += (s,e) => {
+            Percent.Text = ((int)e.NewValue) + "%";
+            Preview();
+            debounce.Stop();
+            debounce.Start();
+        };
+    }
+    void Preview()
+    {
+        double level = Intensity.Value / 100;
+        Glow.Color = Color.FromRgb((byte)(selected.R*level),(byte)(selected.G*level),(byte)(selected.B*level));
+    }
+    void SelectColor(Drawing.Color color) { selected = color; Preview(); ColorSelected?.Invoke(color); }
+    void Choose(object s, RoutedEventArgs e)
+    {
+        using var dialog = new Forms.ColorDialog { FullOpen = true, Color = selected };
+        if (dialog.ShowDialog(Forms.Form.ActiveForm) == Forms.DialogResult.OK) SelectColor(dialog.Color);
+    }
+    void ClosePanel(object s, RoutedEventArgs e) => Dismiss?.Invoke();
+    void PowerOn(object s, RoutedEventArgs e) => Power?.Invoke(true);
+    void PowerOff(object s, RoutedEventArgs e) => Power?.Invoke(false);
+}

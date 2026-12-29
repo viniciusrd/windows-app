@@ -14,7 +14,10 @@ class Luz : ApplicationContext
 {
     readonly NotifyIcon icon = new NotifyIcon();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
-    readonly ToolStripItem status, on, off;
+    readonly LightPanel panel = new();
+    readonly Form popup = new() { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false,
+        StartPosition = FormStartPosition.Manual, TopMost = true, Text = "Luz do monitor" };
+    readonly LinkedList<(byte[] packet, string message)> pending = new();
     bool running;
     BluetoothLEDevice device;
     GattDeviceService service;
@@ -52,37 +55,24 @@ class Luz : ApplicationContext
 
     Luz()
     {
-        status = menu.Items.Add("Luz do monitor · OF10");
-        status.Enabled = false;
-        menu.Items.Add(new ToolStripSeparator());
-        on = menu.Items.Add("Ligar LEDs", null, async (s,e) => await Power(true));
-        off = menu.Items.Add("Desligar LEDs", null, async (s,e) => await Power(false));
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Cor da fita").Enabled = false;
-        var palette = new FlowLayoutPanel {
-            AutoSize = true, WrapContents = false, Padding = new Padding(4),
-            AccessibleName = "Cores rápidas"
-        };
-        var tips = new ToolTip();
-        palette.Disposed += (s,e) => tips.Dispose();
-        foreach (var color in new[] { Color.Red, Color.Orange, Color.Gold, Color.Lime, Color.Cyan, Color.Blue, Color.Magenta, Color.White }) {
-            var swatch = new Button { BackColor = color, Size = new Size(25, 28),
-                FlatStyle = FlatStyle.Flat, Margin = new Padding(2), AccessibleName = color.Name };
-            tips.SetToolTip(swatch, color.Name);
-            swatch.Click += async (s,e) => await SetColor(color);
-            palette.Controls.Add(swatch);
-        }
-        menu.Items.Add(new ToolStripControlHost(palette));
-        menu.Items.Add("Escolher outra cor…", null, async (s,e) => {
-            using var picker = new ColorDialog { FullOpen = true, Color = lastColor };
-            if (picker.ShowDialog() == DialogResult.OK) await SetColor(picker.Color);
-        });
-        menu.Items.Add(new ToolStripSeparator());
+        popup.Controls.Add(new System.Windows.Forms.Integration.ElementHost { Dock = DockStyle.Fill, Child = panel });
+        panel.Dismiss += popup.Hide;
+        panel.Power += enabled => Enqueue(enabled ? new byte[]{126,4,4,240,0,1,255,0,239}
+            : new byte[]{126,4,4,0,0,0,255,0,239}, enabled ? "Comando de ligar enviado" : "Comando de desligar enviado");
+        panel.ColorSelected += c => Enqueue(new byte[]{126,0,5,3,c.R,c.G,c.B,0,239}, "Cor enviada");
+        panel.Brightness += value => Enqueue(new byte[]{126,4,1,value,1,255,255,0,239}, "Brilho enviado · " + value + "%");
+        popup.KeyPreview = true;
+        popup.KeyDown += (s,e) => { if (e.KeyCode == Keys.Escape) popup.Hide(); };
+        menu.Items.Add("Abrir painel", null, (s,e) => ShowPanel());
         menu.Items.Add("Sair", null, (s,e) => ExitThread());
         icon.Icon = MonitorIcon();
         icon.Text = "Luz do monitor · OF10";
         icon.ContextMenuStrip = menu;
-        icon.MouseClick += (s,e) => { if (e.Button == MouseButtons.Left) menu.Show(Cursor.Position); };
+        icon.MouseClick += (s,e) => {
+            if (e.Button == MouseButtons.Left) {
+                if (popup.Visible) popup.Hide(); else ShowPanel();
+            }
+        };
         icon.Visible = true;
     }
 
@@ -136,56 +126,62 @@ class Luz : ApplicationContext
             throw new Exception("Falha no envio. Verifique a conexão da fita.");
     }
 
-    Color lastColor = Color.White;
-    Task SetColor(Color color)
+    void ShowPanel()
     {
-        lastColor = color;
-        return Send(new byte[]{126,0,5,3,color.R,color.G,color.B,0,239}, "Cor enviada · " + ColorTranslator.ToHtml(color));
+        var cursor = Cursor.Position;
+        var area = Screen.FromPoint(cursor).WorkingArea;
+        float scale = popup.DeviceDpi / 96f;
+        popup.Size = new Size(Math.Min(area.Width,(int)(350*scale)),Math.Min(area.Height,(int)(386*scale)));
+        popup.Location = new Point(Math.Clamp(cursor.X-popup.Width,area.Left,area.Right-popup.Width),
+            Math.Clamp(cursor.Y-popup.Height,area.Top,area.Bottom-popup.Height));
+        popup.Show();
+        popup.Activate();
     }
 
-    Task Power(bool enabled) => Send(enabled ? new byte[]{126,4,4,240,0,1,255,0,239}
-        : new byte[]{126,4,4,0,0,0,255,0,239}, enabled ? "Comando de ligar enviado" : "Comando de desligar enviado");
-
-    async Task Send(byte[] packet, string success)
+    async void Enqueue(byte[] packet, string message)
     {
+        if (pending.Last != null && pending.Last.Value.packet[2] == packet[2])
+            pending.RemoveLast();
+        pending.AddLast((packet,message));
         if (running) return;
         running = true;
-        foreach (ToolStripItem item in menu.Items) if (item != status) item.Enabled = false;
-        status.Text = channel == null ? "Conectando à fita…" : "Enviando…";
         try {
+            panel.Status.Text = channel == null ? "Conectando à fita…" : "Enviando…";
             await Connect();
-            await Write(packet);
-            status.Text = success;
+            while (pending.First != null) {
+                var next = pending.First.Value;
+                pending.RemoveFirst();
+                await Write(next.packet);
+                panel.Status.Text = next.message;
+            }
         } catch (Exception ex) {
+            pending.Clear();
             ReleaseConnection();
             address = null;
-            status.Text = "Falha ao controlar a fita";
-            MessageBox.Show(ex.Message, "Luz do monitor", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        } finally {
-            running = false;
-            foreach (ToolStripItem item in menu.Items)
-                item.Enabled = item != status && item.Text != "Cor da fita";
-        }
+            panel.Status.Text = ex.Message;
+        } finally { running = false; }
     }
     protected override void ExitThreadCore()
     {
         ReleaseConnection();
         icon.Visible = false;
         icon.Dispose();
+        popup.Dispose();
         menu.Dispose();
         base.ExitThreadCore();
     }
 
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         bool first;
         using (var mutex = new Mutex(true, "Local\\LuzMonitorOF10", out first)) {
             if (!first) return;
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
-            Application.Run(new Luz());
+            var app = new Luz();
+            if (Array.IndexOf(args, "--painel") >= 0) app.ShowPanel();
+            Application.Run(app);
         }
     }
 }
-
-
