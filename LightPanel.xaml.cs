@@ -20,18 +20,32 @@ public partial class LightPanel : UserControl
     public event Action MinimizeRequested;
     public event Action DragRequested;
     public event Action Reconnect;
+    public event Action Disconnect;
+    Link connectionState;
     public enum Link { Offline, Connecting, Online }
     public void ShowConnection(Link state)
     {
-        if (state != Link.Online) ShowPower(null);
+        linked = state == Link.Online;
+        if (!linked) ShowPower(null);
+        UpdateStyleControls();
+        AnimateBacklight(powerState == true);
         ConnectionLabel.Text = state switch { Link.Online => "Conectada", Link.Connecting => "Conectando…", _ => "Desconectada" };
         bool connecting = state == Link.Connecting;
         Indicator.Visibility = connecting ? Visibility.Collapsed : Visibility.Visible;
         Indicator.Fill = state == Link.Online ? Brushes.Aquamarine : Brushes.LightCoral;
         ConnectionSpinner.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
-        Retry.Visibility = state == Link.Offline ? Visibility.Visible : Visibility.Collapsed;
+        connectionState = state;
+        Retry.Visibility = connecting ? Visibility.Hidden : Visibility.Visible;
+        Retry.Content = state == Link.Online ? "Desconectar" : "Conectar";
+        Retry.Background = state == Link.Online ? new SolidColorBrush(Color.FromRgb(43,50,64)) : Brushes.SeaGreen;
+        Retry.Foreground = state == Link.Online ? new SolidColorBrush(Color.FromRgb(218,230,242)) : Foreground;
+        Retry.ToolTip = state == Link.Online ? "Desconectar a fita LED" : "Conectar a fita LED";
     }
-    void RetryConnection(object sender, RoutedEventArgs e) => Reconnect?.Invoke();
+    void RetryConnection(object sender, RoutedEventArgs e)
+    {
+        if (connectionState == Link.Online) Disconnect?.Invoke();
+        else if (connectionState == Link.Offline) Reconnect?.Invoke();
+    }
     Drawing.Color selected = Drawing.Color.White;
     readonly System.Windows.Threading.DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(90) };
 
@@ -72,6 +86,11 @@ public partial class LightPanel : UserControl
             debounce.Stop();
             debounce.Start();
         };
+        InitializeStyles();
+        // HDR can also change outside the panel, for example with Win+Alt+B.
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s,e) => Dispatcher.BeginInvoke(new Action(() => {
+            if (hdrDevice != null && HdrOn.IsEnabled) _ = ReadHdr(hdrDevice);
+        }));
     }
     internal Drawing.Color CurrentColor => selected;
     internal byte CurrentBrightness => (byte)Intensity.Value;
@@ -141,6 +160,7 @@ public partial class LightPanel : UserControl
         }
         SetSegment(ref powerState,enabled,OnSegment,OffSegment,Highlight,Slide,segmentColor);
         Preview();
+        UpdateStyleControls();
         AnimateBacklight(enabled == true);
     }
 
@@ -166,11 +186,15 @@ public partial class LightPanel : UserControl
     }
     void AnimateBacklight(bool on)
     {
+        on |= LightShown;
         bool animate = IsVisible && SystemParameters.ClientAreaAnimation;
         double current = Halo.Opacity;
         Halo.BeginAnimation(OpacityProperty, null);
         Halo.Opacity = on ? 1 : 0;
-        if (on && animate && !Flow.HasAnimatedProperties) {
+        // While fading out, the style keeps moving until the fade ends.
+        bool style = ShowStyleLight(animate && (on || current > 0));
+        if (style) StopRainbow();
+        if (on && animate && !style && !Flow.HasAnimatedProperties) {
             Flow.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, -104, TimeSpan.FromSeconds(4.8)) {
                 RepeatBehavior = RepeatBehavior.Forever
             });
@@ -183,11 +207,17 @@ public partial class LightPanel : UserControl
         var fade = new DoubleAnimation(current, Halo.Opacity, TimeSpan.FromMilliseconds(on ? 520 : 720)) {
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }, FillBehavior = FillBehavior.Stop
         };
-        if (!on) fade.Completed += (s,e) => { if (powerState != true) StopWave(); };
+        if (!on) fade.Completed += (s,e) => { if (!LightShown) StopWave(); };
         Halo.BeginAnimation(OpacityProperty, fade);
     }
 
     void StopWave()
+    {
+        styleTimer.Stop();
+        StopRainbow();
+    }
+
+    void StopRainbow()
     {
         Flow.BeginAnimation(TranslateTransform.XProperty, null);
         Backlight.BeginAnimation(OpacityProperty, null);
@@ -253,7 +283,7 @@ public partial class LightPanel : UserControl
     void UpdateFavoriteToggle()
     {
         bool saved = favorites.Contains(selected.ToArgb() & 0xffffff);
-        FavoriteToggle.Content = saved ? "★  Salva" : "☆  Salvar cor";
+        FavoriteToggle.Content = saved ? "Remover cor" : "☆  Salvar cor";
         FavoriteToggle.ToolTip = saved ? "Remover esta cor das favoritas" : "Salvar a cor selecionada";
         System.Windows.Automation.AutomationProperties.SetName(FavoriteToggle, (string)FavoriteToggle.ToolTip);
     }
@@ -303,13 +333,13 @@ public partial class LightPanel : UserControl
     {
         Canvas.SetLeft(Marker, Radius + Math.Cos(hue)*Radius*saturation - Marker.Width/2);
         Canvas.SetTop(Marker, Radius + Math.Sin(hue)*Radius*saturation - Marker.Height/2);
-        if (color.ToArgb() == selected.ToArgb() && Wheel.IsMouseCaptured) return;
+        if (HasAdjustments && color.ToArgb() == selected.ToArgb() && Wheel.IsMouseCaptured) return;
         selected = color;
         UpdateFavoriteToggle();
         Sample.Background = new SolidColorBrush(Color.FromRgb(color.R,color.G,color.B));
         Rgb.Text = $"RGB  {color.R} · {color.G} · {color.B}";
         Preview();
-        if (!loadingAdjustments) ScheduleSave();
+        if (!loadingAdjustments) { ScheduleSave(); ClearStyle(); ShowColorLight(); }
         ColorSelected?.Invoke(color);
     }
 
@@ -366,10 +396,18 @@ public partial class LightPanel : UserControl
 
     void RgbLayoutChanged(object sender, RoutedEventArgs e)
     {
+        // One section at a time, so the panel does not have to shrink to fit the screen.
+        if (sender is Expander { IsExpanded: true } opened)
+            foreach (var other in ContentStack.Children.OfType<Expander>())
+                if (other != opened) other.IsExpanded = false;
         if (sender is Expander section && section.Template.FindName("Reveal",section) is SectionReveal reveal)
             reveal.SetExpanded(section.IsExpanded);
         if (sender == ScreenSection && ScreenSection.IsExpanded && displayWindow != IntPtr.Zero)
             RefreshDisplay(displayWindow);
+        if (sender == StyleSection) {
+            AnimateBacklight(powerState == true);
+            if (StyleSection.IsExpanded && StyleList.SelectedItem != null) StyleList.ScrollIntoView(StyleList.SelectedItem);
+        }
     }
     IntPtr displayWindow;
     string hdrDevice;
@@ -385,6 +423,11 @@ public partial class LightPanel : UserControl
         HdrStatus.Text=state.Message;
         MonitorName.Text = state.Monitor;
         SetSegment(ref hdrState,state.Enabled,HdrOn,HdrOff,HdrHighlight,HdrSlide,hdrColor);
+        HdrBadge.Visibility = state.Enabled.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        bool hdr = state.Enabled == true;
+        HdrSwitch.Background = hdr ? HdrOn.BorderBrush : new SolidColorBrush(Color.FromRgb(24,32,42));
+        HdrKnob.HorizontalAlignment = hdr ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        HdrKnob.Fill = hdr ? new SolidColorBrush(Color.FromRgb(21,58,51)) : Brushes.White;
     }
 
     IntPtr display;
