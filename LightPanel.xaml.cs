@@ -406,8 +406,11 @@ public partial class LightPanel : UserControl
         MonitorName.Text = state.Monitor;
         SetSegment(ref hdrState,state.Enabled,HdrOn,HdrOff,HdrHighlight,HdrSlide,hdrColor);
         HdrBadge.Visibility = state.Enabled.HasValue ? Visibility.Visible : Visibility.Collapsed;
-        HdrBadgeText.Text = state.Enabled == true ? "HDR ON" : "HDR OFF";
-        HdrBadgeText.Foreground = state.Enabled == true ? HdrOn.BorderBrush : HdrStatus.Foreground;
+        bool hdr = state.Enabled == true;
+        HdrBadgeText.Text = hdr ? "ON" : "OFF";
+        HdrBadgeText.Foreground = new SolidColorBrush(hdr ? Color.FromRgb(16,24,32) : Color.FromRgb(198,209,220));
+        HdrPill.Background = hdr ? HdrOn.BorderBrush : new SolidColorBrush(Color.FromArgb(140,16,23,32));
+        HdrPill.BorderBrush = hdr ? HdrOn.BorderBrush : new SolidColorBrush(Color.FromRgb(135,149,163));
     }
 
     IntPtr display;
