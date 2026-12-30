@@ -27,7 +27,7 @@ class Luz : ApplicationContext
     readonly LinkedList<(byte[] packet, bool? power)> pending = new();
     bool running;
     bool endingSession;
-    bool manualPower;
+    bool needsOff;
     bool exiting;
     readonly System.Windows.Forms.Timer startupRetry = new() { Interval = 15000 };
     HwndSource sessionWindow;
@@ -67,7 +67,7 @@ class Luz : ApplicationContext
         panel.ContentStack.SizeChanged += (s,e) => FitContent(e.NewSize.Height);
         panel.Reconnect += async () => await ProcessPending();
         panel.Power += enabled => {
-            manualPower = true;
+
             Enqueue(PowerPacket(enabled), enabled);
         };
         panel.ColorSelected += c => Enqueue(ColorPacket(c));
@@ -83,6 +83,7 @@ class Luz : ApplicationContext
                 if (popup.IsVisible) popup.Hide(); else ShowPanel();
             }
         };
+        ConfigureAutomation();
         icon.Visible = true;
         // A top-level hidden HWND receives session broadcasts even when the panel has never opened.
         sessionWindow = new HwndSource(new HwndSourceParameters("LuzMonitor.Session") {
@@ -93,30 +94,76 @@ class Luz : ApplicationContext
     static byte[] ColorPacket(Color c) => new byte[]{126,0,5,3,c.R,c.G,c.B,0,239};
     static byte[] BrightnessPacket(byte value) => new byte[]{126,4,1,value,1,255,255,0,239};
 
-    void StartAtLogon()
+    sealed record Schedule(bool Enabled = false, int Hour = 18, int Minute = 0);
+    readonly System.Windows.Forms.Timer scheduleTimer = new() { Interval = 1000 };
+    Schedule schedule = new();
+    DateTime nextStart;
+    static string ScheduleFile => Path.Combine(Path.GetDirectoryName(positionFile), "agendamento.json");
+
+    void ConfigureAutomation()
     {
-        bool evening = DateTime.Now.Hour >= 18;
+        try {
+            var saved = JsonSerializer.Deserialize<Schedule>(File.ReadAllText(ScheduleFile));
+            if (saved is { Hour: >= 0 and < 24, Minute: >= 0 and < 60 }) schedule = saved;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        panel.ScheduleEnabled.IsChecked = schedule.Enabled;
+        panel.ScheduleHour.Value = schedule.Hour;
+        panel.ScheduleMinute.Value = schedule.Minute;
+        panel.SaveSchedule.Click += (s,e) => {
+            var updated = new Schedule(panel.ScheduleEnabled.IsChecked == true, panel.ScheduleHour.Value, panel.ScheduleMinute.Value);
+            try {
+                Directory.CreateDirectory(Path.GetDirectoryName(ScheduleFile));
+                File.WriteAllText(ScheduleFile + ".tmp", JsonSerializer.Serialize(updated));
+                File.Move(ScheduleFile + ".tmp", ScheduleFile, true);
+                schedule = updated;
+                ArmSchedule(DateTime.Now);
+                panel.ScheduleFeedback.Text = schedule.Enabled ? $"Programado para {schedule.Hour:00}:{schedule.Minute:00}" : "Agendamento desativado";
+            } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                panel.ScheduleFeedback.Text = "Não foi possível salvar o agendamento.";
+            }
+        };
+        ArmSchedule(DateTime.Now);
+        scheduleTimer.Tick += (s,e) => {
+            var now = DateTime.Now;
+            if (!schedule.Enabled || now < nextStart || endingSession || exiting) return;
+            bool due = now - nextStart < TimeSpan.FromMinutes(1);
+            ArmSchedule(now);
+            if (!due || needsOff) return;
+            pending.AddLast((PowerPacket(true), true));
+            if (panel.HasAdjustments) {
+                pending.AddLast((ColorPacket(panel.CurrentColor), null));
+                pending.AddLast((BrightnessPacket(panel.CurrentBrightness), null));
+            }
+            _ = ProcessPending();
+        };
+        scheduleTimer.Start();
         startupRetry.Tick += async (s,e) => {
             if (running || endingSession || exiting) return;
             startupRetry.Interval = 15000;
-            if (manualPower && channel != null && device.ConnectionStatus == BluetoothConnectionStatus.Connected) {
-                startupRetry.Stop();
-                return;
-            }
-            if (evening && !manualPower) {
-                pending.AddLast((PowerPacket(true), true));
-                if (panel.HasAdjustments) {
-                    pending.AddLast((ColorPacket(panel.CurrentColor), null));
-                    pending.AddLast((BrightnessPacket(panel.CurrentBrightness), null));
-                }
-            }
             if (await ProcessPending()) startupRetry.Stop();
         };
-        startupRetry.Interval = 250;
+    }
 
+    void ArmSchedule(DateTime now)
+    {
+        nextStart = now.Date.AddHours(schedule.Hour).AddMinutes(schedule.Minute);
+        if (nextStart <= now) nextStart = nextStart.AddDays(1);
+    }
+
+    void StartAtLogon()
+    {
+        startupRetry.Interval = 250;
         startupRetry.Start();
     }
 
+    void RequireOff()
+    {
+        needsOff = true;
+        pending.Clear();
+        if (endingSession || exiting) return;
+        startupRetry.Interval = 15000;
+        startupRetry.Start();
+    }
     IntPtr SessionMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         const int queryEndSession = 0x11, endSession = 0x16;
@@ -195,6 +242,8 @@ class Luz : ApplicationContext
     {
         if (!ReferenceEquals(device, sender) || channel == null) return;
         bool online = sender.ConnectionStatus == BluetoothConnectionStatus.Connected;
+        if (!online) RequireOff();
+        else if (needsOff && !running) _ = ProcessPending();
         panel.ShowConnection(online ? LightPanel.Link.Online : LightPanel.Link.Offline);
     }
 
@@ -296,7 +345,13 @@ class Luz : ApplicationContext
         try {
             await Connect();
 
-            while (pending.First != null) {
+            while (needsOff || pending.First != null) {
+                if (needsOff) {
+                    needsOff = false;
+                    await Write(PowerPacket(false));
+                    panel.ShowPower(false);
+                    continue;
+                }
                 var next = pending.First.Value;
                 pending.RemoveFirst();
                 await Write(next.packet);
@@ -304,7 +359,7 @@ class Luz : ApplicationContext
 
             }
         } catch (Exception ex) {
-            pending.Clear();
+            RequireOff();
             ReleaseConnection();
             address = null;
             panel.ShowConnection(LightPanel.Link.Offline);
@@ -319,6 +374,7 @@ class Luz : ApplicationContext
         panel.FlushAdjustments();
         exiting = true;
         startupRetry.Dispose();
+        scheduleTimer.Dispose();
         sessionWindow.Dispose();
         icon.Visible = false;
         icon.Dispose();

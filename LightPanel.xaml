@@ -156,6 +156,36 @@
 <Slider Name="Intensity" Minimum="0" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,7,0,0" AutomationProperties.Name="Brilho da fita"/>
 </StackPanel></Border>
 </Expander>
+<Expander Expanded="RgbLayoutChanged" Collapsed="RgbLayoutChanged" Header="Agendamento" Foreground="#F1F5FA" Margin="0,8,0,0" Padding="4">
+ <Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0">
+  <StackPanel>
+   <ToggleButton Name="ScheduleEnabled" Cursor="Hand" AutomationProperties.Name="Ligar a fita diariamente">
+    <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+     <DockPanel Background="Transparent">
+      <Border Name="Track" DockPanel.Dock="Right" Width="34" Height="20" CornerRadius="10" Padding="3" Background="#546170">
+       <Ellipse Name="Knob" Width="14" Fill="White" HorizontalAlignment="Left"/>
+      </Border>
+      <TextBlock Text="Ligar a fita diariamente" FontSize="15" FontWeight="SemiBold" Foreground="#EEF4F6" VerticalAlignment="Center"/>
+     </DockPanel>
+     <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Track" Property="Background" Value="#60CCAE"/><Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="Knob" Property="Fill" Value="#153A33"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate></ToggleButton.Template>
+   </ToggleButton>
+   <Grid HorizontalAlignment="Center" Margin="0,14,0,12">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="76"/><ColumnDefinition Width="22"/><ColumnDefinition Width="76"/></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+    <local:ClockField x:Name="ScheduleHour" Maximum="23" AutomationProperties.Name="hora"/>
+    <TextBlock Grid.Column="1" Text=":" FontSize="25" Foreground="#8BA7AA" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    <local:ClockField x:Name="ScheduleMinute" Grid.Column="2" Maximum="59" AutomationProperties.Name="minuto"/>
+    <TextBlock Grid.Row="1" Text="Horas" HorizontalAlignment="Center" Margin="0,3,0,0" FontSize="11" Foreground="#A6B7C3"/>
+    <TextBlock Grid.Row="1" Grid.Column="2" Text="Minutos" HorizontalAlignment="Center" Margin="0,3,0,0" FontSize="11" Foreground="#A6B7C3"/>
+   </Grid>
+   <Button Name="SaveSchedule" Content="Salvar horário" Padding="10,8" FontSize="13" FontWeight="SemiBold" Background="#A3EBDA" Foreground="#15332C"/>
+   <TextBlock Name="ScheduleFeedback" FontSize="12" Foreground="#A3EBDA" HorizontalAlignment="Center" Margin="0,5,0,0">
+    <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style>
+   </TextBlock>
+  </StackPanel>
+ </Border>
+</Expander>
 <Expander Name="ScreenSection" Header="Tela" IsExpanded="False" Foreground="#F1F5FA" Margin="0,8,0,0" Padding="4" Expanded="RgbLayoutChanged" Collapsed="RgbLayoutChanged"><Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,12,0,8">
  <StackPanel>
   

@@ -10,5 +10,8 @@ O controle anterior pelo navegador continua disponível em **index.html**.
 
 ### Automação no Windows
 
-Execute **Ativar-Inicializacao.ps1** após compilar para registrar o widget no login do usuário atual. Ao entrar no Windows ele procura a OF10 em segundo plano e tenta novamente se o Bluetooth ainda estiver inicializando. A partir das 18h no horário local da entrada, envia também o comando de ligar. Antes disso, apenas conecta. Durante o encerramento normal da sessão, o widget em execução tenta apagar a fita antes que o Windows encerre o Bluetooth.
-A cor e o brilho selecionados ficam salvos no perfil do Windows. Ao ligar automaticamente a partir das 18h, o widget reaplica os dois ajustes. Até a primeira seleção, a fita mantém os ajustes próprios.
+Execute **Ativar-Inicializacao.ps1** após compilar para registrar o widget no login do usuário atual. No login ele apenas procura e conecta à OF10. Durante o encerramento normal da sessão, tenta apagar a fita antes que o Windows encerre o Bluetooth.
+
+Em **Agendamento**, marque **Ligar a fita diariamente**, escolha o horário local e clique em **Salvar**. A programação começa desativada, com 18:00 como sugestão. Deixe o widget em execução no horário escolhido. O acionamento usa a cor e o brilho salvos no perfil. Entrar no Windows depois do horário não dispara um acionamento atrasado.
+
+Quando a conexão cai ou um comando falha, o widget descarta comandos pendentes e tenta reconectar. O primeiro comando de controle na recuperação é desligar a fita. Durante a perda de comunicação, a fita pode permanecer no estado anterior.
