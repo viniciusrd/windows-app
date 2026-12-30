@@ -112,7 +112,9 @@ public partial class LightPanel
         bool saved = activeStyle != null && ActiveStyle == savedStyle;
         SaveStyle.IsEnabled = activeStyle != null;
         SaveStyle.Opacity = activeStyle != null ? 1 : .45;
-        SaveStyle.Content = saved ? "★  Estilo salvo" : "☆  Salvar estilo";
+        SaveStyle.Content = saved ? "Remover estilo salvo" : "☆  Salvar estilo";
+        SaveStyle.Background = new SolidColorBrush(saved ? Color.FromRgb(43,50,64) : Color.FromRgb(163,235,218));
+        SaveStyle.Foreground = new SolidColorBrush(saved ? Color.FromRgb(218,230,242) : Color.FromRgb(21,51,44));
         SaveStyle.ToolTip = saved ? "Remover o estilo salvo deste usuário do Windows" : "Salvar o estilo para este usuário do Windows";
         System.Windows.Automation.AutomationProperties.SetName(SaveStyle, (string)SaveStyle.ToolTip);
         StyleHint.Text = activeStyle == null ? "Escolha um estilo para ver no monitor acima."

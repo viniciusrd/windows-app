@@ -272,7 +272,7 @@ public partial class LightPanel : UserControl
     void UpdateFavoriteToggle()
     {
         bool saved = favorites.Contains(selected.ToArgb() & 0xffffff);
-        FavoriteToggle.Content = saved ? "★  Salva" : "☆  Salvar cor";
+        FavoriteToggle.Content = saved ? "Remover cor" : "☆  Salvar cor";
         FavoriteToggle.ToolTip = saved ? "Remover esta cor das favoritas" : "Salvar a cor selecionada";
         System.Windows.Automation.AutomationProperties.SetName(FavoriteToggle, (string)FavoriteToggle.ToolTip);
     }
@@ -385,6 +385,10 @@ public partial class LightPanel : UserControl
 
     void RgbLayoutChanged(object sender, RoutedEventArgs e)
     {
+        // One section at a time, so the panel does not have to shrink to fit the screen.
+        if (sender is Expander { IsExpanded: true } opened)
+            foreach (var other in ContentStack.Children.OfType<Expander>())
+                if (other != opened) other.IsExpanded = false;
         if (sender is Expander section && section.Template.FindName("Reveal",section) is SectionReveal reveal)
             reveal.SetExpanded(section.IsExpanded);
         if (sender == ScreenSection && ScreenSection.IsExpanded && displayWindow != IntPtr.Zero)

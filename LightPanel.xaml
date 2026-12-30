@@ -37,6 +37,32 @@
   </StackPanel>
  </ControlTemplate></Setter.Value></Setter>
 </Style>
+<Style x:Key="SliderFill" TargetType="RepeatButton">
+ <Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton">
+  <Border Background="Transparent"><Border Height="4" CornerRadius="2" Background="{TemplateBinding Background}"/></Border>
+ </ControlTemplate></Setter.Value></Setter>
+</Style>
+<Style TargetType="Slider">
+ <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
+  <Grid Height="20" Background="Transparent">
+   <Track Name="PART_Track">
+    <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource SliderFill}" Background="#A3EBDA" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
+    <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource SliderFill}" Background="#3A4655" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
+    <Track.Thumb><Thumb Width="16" Height="16"><Thumb.Template><ControlTemplate TargetType="Thumb">
+     <Ellipse Name="Knob" Fill="#F1F5FA" Stroke="#A3EBDA" StrokeThickness="3"/>
+     <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Knob" Property="Fill" Value="#A3EBDA"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+   </Track>
+   <Border Name="Focus" BorderThickness="1" BorderBrush="Transparent" CornerRadius="6" Margin="-3,-1" IsHitTestVisible="False"/>
+  </Grid>
+  <ControlTemplate.Triggers>
+   <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Focus" Property="BorderBrush" Value="#7FA3EBDA"/></Trigger>
+   <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger>
+  </ControlTemplate.Triggers>
+ </ControlTemplate></Setter.Value></Setter>
+</Style>
 <Style x:Key="PlainList" TargetType="ListBox">
  <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#F1F5FA"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/>
  <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
@@ -92,9 +118,8 @@
  </DockPanel>
 </DockPanel>
 <Border Background="#202733" CornerRadius="14" Padding="14,12">
-<DockPanel><TextBlock DockPanel.Dock="Top" Text="Backlight" TextAlignment="Right" FontSize="11" FontWeight="Normal" Foreground="#ADBBCD" Margin="0,0,0,4"/>
-<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="96"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-<Viewbox Height="62" IsHitTestVisible="False">
+<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+<Viewbox Height="78" IsHitTestVisible="False">
  <Canvas Width="104" Height="68">
   <Ellipse Canvas.Left="24" Canvas.Top="58" Width="56" Height="6" Fill="#61101620"/>
 
@@ -153,19 +178,21 @@
   <Rectangle Canvas.Left="78" Canvas.Top="46" Width="3" Height="1" Fill="#BAC8D4"/>
  </Canvas>
 </Viewbox>
-<Border Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" Padding="3" Background="#131A23" BorderBrush="#3A4655" BorderThickness="1" CornerRadius="11">
+<StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+<TextBlock Text="Fita LED" FontWeight="SemiBold" Margin="4,0,0,6"/>
+<Border Padding="3" Background="#131A23" BorderBrush="#3A4655" BorderThickness="1" CornerRadius="11">
  <Grid ClipToBounds="True">
   <Border Name="Highlight" HorizontalAlignment="Left" Width="{Binding ActualWidth, ElementName=OnSegment}" Opacity="0" CornerRadius="8" IsHitTestVisible="False">
    <Border.RenderTransform><TranslateTransform x:Name="Slide"/></Border.RenderTransform>
   </Border>
   <UniformGrid Columns="2">
-  <Button Name="OnSegment" Style="{StaticResource PowerSegment}" BorderBrush="#70E5AF" Content="Ligar" AutomationProperties.Name="Ligar Backlight" Click="PowerOn"/>
-  <Button Name="OffSegment" Style="{StaticResource PowerSegment}" BorderBrush="#FF9096" Content="Desligar" AutomationProperties.Name="Desligar Backlight" Click="PowerOff"/>
+  <Button Name="OnSegment" Style="{StaticResource PowerSegment}" BorderBrush="#70E5AF" Content="Ligar" AutomationProperties.Name="Ligar fita LED" Click="PowerOn"/>
+  <Button Name="OffSegment" Style="{StaticResource PowerSegment}" BorderBrush="#FF9096" Content="Desligar" AutomationProperties.Name="Desligar fita LED" Click="PowerOff"/>
  </UniformGrid>
  </Grid>
 </Border>
-</Grid></DockPanel></Border>
-<Expander Name="RgbSection" Header="Led RGB" IsExpanded="False" Foreground="#F1F5FA" Margin="0,8,0,0" Padding="4" Expanded="RgbLayoutChanged" Collapsed="RgbLayoutChanged">
+</StackPanel></Grid></Border>
+<Expander Name="RgbSection" Header="Cores e brilho" IsExpanded="False" Foreground="#F1F5FA" Margin="0,8,0,0" Padding="4" Expanded="RgbLayoutChanged" Collapsed="RgbLayoutChanged">
 <Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0">
 <StackPanel><DockPanel><Button DockPanel.Dock="Right" Name="Customize" Content="Personalizar…" FontSize="12" Padding="9,4" Click="Choose"/><TextBlock Text="Cores" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
 <Grid x:Name="Editor" Height="0" ClipToBounds="True">
@@ -206,9 +233,9 @@
     </Style></ListBox.ItemContainerStyle>
    </ListBox>
    <Border Background="#131A23" BorderBrush="#3A4655" BorderThickness="1" CornerRadius="11" Padding="4" Margin="0,4,0,0">
-    <ListBox Name="StyleList" Style="{StaticResource PlainList}" Height="176" AutomationProperties.Name="Estilos da fita">
+    <ListBox Name="StyleList" Style="{StaticResource PlainList}" Height="180" AutomationProperties.Name="Estilos da fita">
      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource StyleItem}">
-      <Setter Property="Padding" Value="8,5"/><Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+      <Setter Property="Height" Value="30"/><Setter Property="Padding" Value="8,4"/><Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
      </Style></ListBox.ItemContainerStyle>
      <ListBox.ItemTemplate><DataTemplate>
       <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Number}" Width="28" Opacity=".65"/><TextBlock Text="{Binding Name}"/></StackPanel>
@@ -252,10 +279,9 @@
   </StackPanel>
  </Border>
 </Expander>
-<Expander Name="ScreenSection" Header="Tela" IsExpanded="False" Foreground="#F1F5FA" Margin="0,8,0,0" Padding="4" Expanded="RgbLayoutChanged" Collapsed="RgbLayoutChanged"><Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,12,0,8">
+<Expander Name="ScreenSection" Header="Tela" IsExpanded="False" Foreground="#F1F5FA" Margin="0,8,0,0" Padding="4" Expanded="RgbLayoutChanged" Collapsed="RgbLayoutChanged"><Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0">
  <StackPanel>
-  
-  <DockPanel Margin="0,8,0,0"><TextBlock Name="DisplayPercent" DockPanel.Dock="Right" Foreground="#A3EBDA"/><TextBlock Text="Brilho do monitor"/></DockPanel>
+  <DockPanel><TextBlock Name="DisplayPercent" DockPanel.Dock="Right" Foreground="#A3EBDA" FontWeight="SemiBold"/><TextBlock Text="Brilho do monitor" FontWeight="SemiBold"/></DockPanel>
   <Slider Name="DisplaySlider" Minimum="0" Maximum="100" IsEnabled="False" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,7,0,0" AutomationProperties.Name="Brilho do monitor"/>
   <DockPanel Margin="0,12,0,4"><TextBlock Name="HdrStatus" DockPanel.Dock="Right" Foreground="#ADBBCD" FontSize="12"/><TextBlock Text="HDR" FontWeight="SemiBold"/></DockPanel>
   <Border VerticalAlignment="Center" Padding="3" Background="#131A23" BorderBrush="#3A4655" BorderThickness="1" CornerRadius="11">
@@ -265,7 +291,7 @@
   </Border>
   <UniformGrid Columns="2">
   <Button Name="HdrOn" Style="{StaticResource PowerSegment}" BorderBrush="#70E5AF" Content="Ativar" AutomationProperties.Name="Ativar HDR" Click="ChangeHdr"/>
-  <Button Name="HdrOff" Style="{StaticResource PowerSegment}" BorderBrush="#FF9096" Content="Desativar" AutomationProperties.Name="Desativar HDR" Click="ChangeHdr"/>
+  <Button Name="HdrOff" Style="{StaticResource PowerSegment}" BorderBrush="#B6C2D0" Content="Desativar" AutomationProperties.Name="Desativar HDR" Click="ChangeHdr"/>
  </UniformGrid>
  </Grid>
 </Border>

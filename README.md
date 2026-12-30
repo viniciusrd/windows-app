@@ -1,6 +1,6 @@
 # Painel do Monitor
 
-O Painel do Monitor reúne os controles do monitor na área de notificação do Windows. A seção **Iluminação RGB** controla a fita OF10 por Bluetooth. Abra **Painel do Monitor.cmd** e procure o ícone **Painel do Monitor** na seta **^** perto do relógio. Clique com o botão esquerdo para abrir o painel. Use **Ligar**, **Desligar**, as amostras de cor e o ajuste de **Brilho** de 0 a 100%. Para encerrar, clique com o botão direito no ícone e escolha **Sair**.
+O Painel do Monitor reúne os controles do monitor na área de notificação do Windows. As seções **Cores e brilho**, **Estilo** e **Agendamento** controlam a fita OF10 por Bluetooth. Abra **Painel do Monitor.cmd** e procure o ícone **Painel do Monitor** na seta **^** perto do relógio. Clique com o botão esquerdo para abrir o painel. Ao abrir uma seção, a anterior se fecha. Use **Ligar**, **Desligar**, as amostras de cor e o ajuste de **Brilho** de 0 a 100%. Para encerrar, clique com o botão direito no ícone e escolha **Sair**.
 
 A primeira compilação requer o SDK .NET 8. O executável compilado usa o .NET Desktop Runtime 8. O painel oferece oito cores rápidas e um seletor de cores. A primeira ação localiza a fita. As seguintes reutilizam a conexão Bluetooth enquanto ela estiver disponível. Use Sair para liberar a conexão. Se a busca falhar, confira a alimentação e feche o Magic Lantern no iPhone.
 
