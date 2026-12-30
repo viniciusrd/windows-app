@@ -33,6 +33,8 @@ public partial class LightPanel
     bool linked;
     bool StylesReachStrip => linked && powerState != false;
     bool PreviewingStyle => activeStyle != null && StyleSection.IsExpanded;
+    // Connecting sends the current style or color, so the drawing shows it even before the first power command.
+    bool LightShown => powerState == true || PreviewingStyle || StylesReachStrip && (activeStyle != null || HasAdjustments);
 
     void InitializeStyles()
     {
@@ -115,6 +117,7 @@ public partial class LightPanel
         System.Windows.Automation.AutomationProperties.SetName(SaveStyle, (string)SaveStyle.ToolTip);
         StyleHint.Text = activeStyle == null ? "Escolha um estilo para ver no monitor acima."
             : !StylesReachStrip ? "Só no desenho. Clique em Ligar para tocar na fita."
+            : activeStyle.Motion == Motion.Auto ? "A fita segue a própria sequência. O desenho é só ilustrativo."
             : powerState == true ? "Tocando na fita." : "Enviado à fita. Se ela estiver apagada, clique em Ligar.";
     }
 
@@ -151,7 +154,10 @@ public partial class LightPanel
 
     void PaintLeds()
     {
-        if (activeStyle == null) return;
+        if (activeStyle == null) {
+            foreach (var led in leds) led.Color = Color.FromRgb(selected.R, selected.G, selected.B);
+            return;
+        }
         for (int i = 0; i < leds.Length; i++) {
             var (r, g, b) = StripStyles.Sample(activeStyle, (i + .5) / leds.Length, stylePhase);
             double level = Math.Max(r, Math.Max(g, b));
@@ -160,13 +166,18 @@ public partial class LightPanel
         }
     }
 
-    // Returns false when the drawing should show the original light instead of a style.
+    void ShowColorLight()
+    {
+        if (activeStyle == null && ShowStyleLight(false)) StopRainbow();
+    }
+
+    // Draws the active style or the chosen color. Returns false when neither exists, to keep the original light.
     bool ShowStyleLight(bool animate)
     {
-        bool style = activeStyle != null;
+        bool style = activeStyle != null || HasAdjustments;
         RainbowLight.Visibility = style ? Visibility.Collapsed : Visibility.Visible;
         StyleLight.Visibility = style ? Visibility.Visible : Visibility.Collapsed;
-        if (!style || !animate) {
+        if (activeStyle == null || !animate) {
             styleTimer.Stop();
             // A still frame part of the way in shows the colors when Windows animations are off.
             if (style) { stylePhase = 1.6; PaintLeds(); }

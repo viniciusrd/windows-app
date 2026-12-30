@@ -98,10 +98,7 @@ public static class StripStyles
         RunningGroup(running, "Running", false);
         RunningGroup(runBack, "Run Back", true);
         Groups = all.Select(style => style.Group).Distinct().ToArray();
-        tour = all.Where(style => style.Group == basic && style.Motion is not (Motion.Auto or Motion.Strobe)).ToArray();
     }
-
-    static readonly StripStyle[] tour;
 
     // Beats per second. The top speed keeps the strobe preview below three flashes per second.
     public static double Rate(double speed) => .3 + speed / 100 * 2.4;
@@ -110,8 +107,8 @@ public static class StripStyles
     public static (double R, double G, double B) Sample(StripStyle style, double position, double time)
     {
         if (style.Motion == Motion.Auto) {
-            const int beats = 6;
-            return Sample(tour[(int)(Math.Floor(time / beats) % tour.Length)], position, time);
+            // The strip does not report which step it is playing, so this is only a neutral rainbow.
+            return Blend("RYGCBP", position * 6 - time);
         }
         double p = style.Back ? 1 - position : position;
         double beat = Math.Floor(time), progress = time - beat;

@@ -26,6 +26,7 @@ public partial class LightPanel : UserControl
         linked = state == Link.Online;
         if (!linked) ShowPower(null);
         UpdateStyleControls();
+        AnimateBacklight(powerState == true);
         ConnectionLabel.Text = state switch { Link.Online => "Conectada", Link.Connecting => "Conectando…", _ => "Desconectada" };
         bool connecting = state == Link.Connecting;
         Indicator.Visibility = connecting ? Visibility.Collapsed : Visibility.Visible;
@@ -174,7 +175,7 @@ public partial class LightPanel : UserControl
     }
     void AnimateBacklight(bool on)
     {
-        on |= PreviewingStyle;
+        on |= LightShown;
         bool animate = IsVisible && SystemParameters.ClientAreaAnimation;
         double current = Halo.Opacity;
         Halo.BeginAnimation(OpacityProperty, null);
@@ -195,7 +196,7 @@ public partial class LightPanel : UserControl
         var fade = new DoubleAnimation(current, Halo.Opacity, TimeSpan.FromMilliseconds(on ? 520 : 720)) {
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }, FillBehavior = FillBehavior.Stop
         };
-        if (!on) fade.Completed += (s,e) => { if (powerState != true && !PreviewingStyle) StopWave(); };
+        if (!on) fade.Completed += (s,e) => { if (!LightShown) StopWave(); };
         Halo.BeginAnimation(OpacityProperty, fade);
     }
 
@@ -327,7 +328,7 @@ public partial class LightPanel : UserControl
         Sample.Background = new SolidColorBrush(Color.FromRgb(color.R,color.G,color.B));
         Rgb.Text = $"RGB  {color.R} · {color.G} · {color.B}";
         Preview();
-        if (!loadingAdjustments) { ScheduleSave(); ClearStyle(); }
+        if (!loadingAdjustments) { ScheduleSave(); ClearStyle(); ShowColorLight(); }
         ColorSelected?.Invoke(color);
     }
 
