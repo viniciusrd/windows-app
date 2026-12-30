@@ -48,26 +48,13 @@ class Luz : ApplicationContext
         device = null;
     }
 
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    static extern bool DestroyIcon(IntPtr handle);
+    readonly Icon trayIcon = LoadTrayIcon();
 
-    static Icon MonitorIcon()
+    static Icon LoadTrayIcon()
     {
-        using (var bitmap = new Bitmap(32, 32))
-        using (var graphics = Graphics.FromImage(bitmap))
-        using (var frame = new Pen(Color.Aquamarine, 3))
-        {
-            graphics.Clear(Color.Transparent);
-            graphics.FillRectangle(Brushes.MidnightBlue, 3, 5, 26, 18);
-            graphics.DrawRectangle(frame, 3, 5, 26, 18);
-            graphics.DrawLine(frame, 16, 24, 16, 28);
-            graphics.DrawLine(frame, 9, 28, 23, 28);
-            var handle = bitmap.GetHicon();
-            try { return (Icon)Icon.FromHandle(handle).Clone(); }
-            finally { DestroyIcon(handle); }
-        }
+        using var stream = typeof(Luz).Assembly.GetManifestResourceStream("monitor.ico");
+        return new Icon(stream, SystemInformation.SmallIconSize);
     }
-
     Luz()
     {
         popup.Content = panel;
@@ -88,7 +75,7 @@ class Luz : ApplicationContext
         popup.PreviewKeyDown += (s,e) => { if (e.Key == System.Windows.Input.Key.Escape) popup.Hide(); };
         menu.Items.Add("Abrir painel", null, (s,e) => ShowPanel());
         menu.Items.Add("Sair", null, (s,e) => ExitThread());
-        icon.Icon = MonitorIcon();
+        icon.Icon = trayIcon;
         icon.Text = "Painel do Monitor";
         icon.ContextMenuStrip = menu;
         icon.MouseClick += (s,e) => {
@@ -335,6 +322,7 @@ class Luz : ApplicationContext
         sessionWindow.Dispose();
         icon.Visible = false;
         icon.Dispose();
+        trayIcon.Dispose();
         if (popup.IsVisible) popup.Hide();
         menu.Dispose();
         base.ExitThreadCore();
