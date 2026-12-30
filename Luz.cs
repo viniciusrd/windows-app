@@ -69,7 +69,10 @@ class Luz : ApplicationContext
         panel.Power += enabled => {
 
             Enqueue(PowerPacket(enabled), enabled);
+            if (enabled && panel.ActiveStyle is { } style) EnqueueStyle(style);
         };
+        panel.StyleSelected += EnqueueStyle;
+        panel.StyleSpeedChanged += value => Enqueue(SpeedPacket(value));
         panel.ColorSelected += c => Enqueue(ColorPacket(c));
         panel.Brightness += value => Enqueue(BrightnessPacket(value));
         popup.PreviewKeyDown += (s,e) => { if (e.Key == System.Windows.Input.Key.Escape) popup.Hide(); };
@@ -93,6 +96,23 @@ class Luz : ApplicationContext
 
     static byte[] ColorPacket(Color c) => new byte[]{126,0,5,3,c.R,c.G,c.B,0,239};
     static byte[] BrightnessPacket(byte value) => new byte[]{126,4,1,value,1,255,255,0,239};
+
+    static byte[] StylePacket(int id) => new byte[]{126,5,3,(byte)id,6,255,255,0,239};
+    static byte[] SpeedPacket(int value) => new byte[]{126,4,2,(byte)value,255,255,255,0,239};
+    // MELK controllers can drop a style when another command follows it at once.
+    const int StyleSettleMs = 400;
+    long styleSettled;
+
+    void EnqueueStyle(LightPanel.StyleChoice style)
+    {
+        for (var node = pending.First; node != null;) {
+            var next = node.Next;
+            if (node.Value.packet[2] is 2 or 3) pending.Remove(node);
+            node = next;
+        }
+        Enqueue(StylePacket(style.Id));
+        Enqueue(SpeedPacket(style.Speed));
+    }
 
     sealed record Schedule(bool Enabled = false, int Hour = 18, int Minute = 0);
     readonly System.Windows.Forms.Timer scheduleTimer = new() { Interval = 1000 };
@@ -130,8 +150,11 @@ class Luz : ApplicationContext
             ArmSchedule(now);
             if (!due || needsOff) return;
             pending.AddLast((PowerPacket(true), true));
+            if (panel.RestoreSavedStyle() is { } style) {
+                pending.AddLast((StylePacket(style.Id), null));
+                pending.AddLast((SpeedPacket(style.Speed), null));
+            } else if (panel.HasAdjustments) pending.AddLast((ColorPacket(panel.CurrentColor), null));
             if (panel.HasAdjustments) {
-                pending.AddLast((ColorPacket(panel.CurrentColor), null));
                 pending.AddLast((BrightnessPacket(panel.CurrentBrightness), null));
             }
             _ = ProcessPending();
@@ -353,8 +376,14 @@ class Luz : ApplicationContext
                     continue;
                 }
                 var next = pending.First.Value;
+                long settling = styleSettled - Environment.TickCount64;
+                if (settling > 0 && !next.power.HasValue) {
+                    await Task.Delay((int)settling);
+                    continue;
+                }
                 pending.RemoveFirst();
                 await Write(next.packet);
+                if (next.packet[2] == 3) styleSettled = Environment.TickCount64 + StyleSettleMs;
                 if (next.power.HasValue) panel.ShowPower(next.power);
 
             }

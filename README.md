@@ -4,14 +4,18 @@ O Painel do Monitor reúne os controles do monitor na área de notificação do 
 
 A primeira compilação requer o SDK .NET 8. O executável compilado usa o .NET Desktop Runtime 8. O painel oferece oito cores rápidas e um seletor de cores. A primeira ação localiza a fita. As seguintes reutilizam a conexão Bluetooth enquanto ela estiver disponível. Use Sair para liberar a conexão. Se a busca falhar, confira a alimentação e feche o Magic Lantern no iPhone.
 
+Em **Estilo** ficam as animações gravadas no controlador, com os números e nomes da aba Style do Magic Lantern (o 1 do Básico é o **Auto Play**). Ao escolher um estilo, o monitor desenhado mostra uma prévia. Com a fita ligada, o estilo também toca nela; desligada, ele começa quando você clicar em **Ligar**. Ajuste a **Velocidade** e clique em **Salvar estilo** para guardá-lo no perfil do usuário do Windows. O estilo salvo volta selecionado quando o app abre. Escolher uma cor encerra o estilo atual. A prévia é uma aproximação feita a partir do nome de cada estilo.
+
 O controle anterior pelo navegador continua disponível em **index.html**.
 
 [Referência do perfil MELK-OF10](https://github.com/dave-code-ruiz/elkbledom/blob/main/custom_components/elkbledom/models.json)
+
+[Referência dos códigos e nomes dos estilos](https://github.com/bombpersons/lotus-lamp-rs) (MIT)
 
 ### Automação no Windows
 
 Execute **Ativar-Inicializacao.ps1** após compilar para registrar o widget no login do usuário atual. No login ele apenas procura e conecta à OF10. Durante o encerramento normal da sessão, tenta apagar a fita antes que o Windows encerre o Bluetooth.
 
-Em **Agendamento**, marque **Ligar a fita diariamente**, escolha o horário local e clique em **Salvar**. A programação começa desativada, com 18:00 como sugestão. Deixe o widget em execução no horário escolhido. O acionamento usa a cor e o brilho salvos no perfil. Entrar no Windows depois do horário não dispara um acionamento atrasado.
+Em **Agendamento**, marque **Ligar a fita diariamente**, escolha o horário local e clique em **Salvar**. A programação começa desativada, com 18:00 como sugestão. Deixe o widget em execução no horário escolhido. O acionamento usa o estilo salvo no perfil ou, sem estilo salvo, a cor. O brilho salvo vale nos dois casos. Entrar no Windows depois do horário não dispara um acionamento atrasado.
 
 Quando a conexão cai ou um comando falha, o widget descarta comandos pendentes e tenta reconectar. O primeiro comando de controle na recuperação é desligar a fita. Durante a perda de comunicação, a fita pode permanecer no estado anterior.

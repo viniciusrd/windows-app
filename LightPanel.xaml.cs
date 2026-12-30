@@ -72,6 +72,7 @@ public partial class LightPanel : UserControl
             debounce.Stop();
             debounce.Start();
         };
+        InitializeStyles();
     }
     internal Drawing.Color CurrentColor => selected;
     internal byte CurrentBrightness => (byte)Intensity.Value;
@@ -141,6 +142,7 @@ public partial class LightPanel : UserControl
         }
         SetSegment(ref powerState,enabled,OnSegment,OffSegment,Highlight,Slide,segmentColor);
         Preview();
+        UpdateStyleControls();
         AnimateBacklight(enabled == true);
     }
 
@@ -166,11 +168,15 @@ public partial class LightPanel : UserControl
     }
     void AnimateBacklight(bool on)
     {
+        on |= PreviewingStyle;
         bool animate = IsVisible && SystemParameters.ClientAreaAnimation;
         double current = Halo.Opacity;
         Halo.BeginAnimation(OpacityProperty, null);
         Halo.Opacity = on ? 1 : 0;
-        if (on && animate && !Flow.HasAnimatedProperties) {
+        // While fading out, the style keeps moving until the fade ends.
+        bool style = ShowStyleLight(animate && (on || current > 0));
+        if (style) StopRainbow();
+        if (on && animate && !style && !Flow.HasAnimatedProperties) {
             Flow.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0, -104, TimeSpan.FromSeconds(4.8)) {
                 RepeatBehavior = RepeatBehavior.Forever
             });
@@ -183,11 +189,17 @@ public partial class LightPanel : UserControl
         var fade = new DoubleAnimation(current, Halo.Opacity, TimeSpan.FromMilliseconds(on ? 520 : 720)) {
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }, FillBehavior = FillBehavior.Stop
         };
-        if (!on) fade.Completed += (s,e) => { if (powerState != true) StopWave(); };
+        if (!on) fade.Completed += (s,e) => { if (powerState != true && !PreviewingStyle) StopWave(); };
         Halo.BeginAnimation(OpacityProperty, fade);
     }
 
     void StopWave()
+    {
+        styleTimer.Stop();
+        StopRainbow();
+    }
+
+    void StopRainbow()
     {
         Flow.BeginAnimation(TranslateTransform.XProperty, null);
         Backlight.BeginAnimation(OpacityProperty, null);
@@ -309,7 +321,7 @@ public partial class LightPanel : UserControl
         Sample.Background = new SolidColorBrush(Color.FromRgb(color.R,color.G,color.B));
         Rgb.Text = $"RGB  {color.R} · {color.G} · {color.B}";
         Preview();
-        if (!loadingAdjustments) ScheduleSave();
+        if (!loadingAdjustments) { ScheduleSave(); ClearStyle(); }
         ColorSelected?.Invoke(color);
     }
 
@@ -370,6 +382,10 @@ public partial class LightPanel : UserControl
             reveal.SetExpanded(section.IsExpanded);
         if (sender == ScreenSection && ScreenSection.IsExpanded && displayWindow != IntPtr.Zero)
             RefreshDisplay(displayWindow);
+        if (sender == StyleSection) {
+            AnimateBacklight(powerState == true);
+            if (StyleSection.IsExpanded && StyleList.SelectedItem != null) StyleList.ScrollIntoView(StyleList.SelectedItem);
+        }
     }
     IntPtr displayWindow;
     string hdrDevice;

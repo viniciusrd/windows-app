@@ -37,6 +37,31 @@
   </StackPanel>
  </ControlTemplate></Setter.Value></Setter>
 </Style>
+<Style x:Key="PlainList" TargetType="ListBox">
+ <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#F1F5FA"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="0"/>
+ <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+ <Style.Resources>
+  <Style TargetType="ScrollBar">
+   <Setter Property="Width" Value="8"/><Setter Property="MinWidth" Value="8"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+    <Track Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+     <Border Background="Transparent"><Border Background="#546170" CornerRadius="2" Width="4"/></Border>
+    </ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Style.Resources>
+</Style>
+<Style x:Key="StyleItem" TargetType="ListBoxItem">
+ <Setter Property="Cursor" Value="Hand"/><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#DAE6F2"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+  <Border Name="Surface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+  <ControlTemplate.Triggers>
+   <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#354052"/></Trigger>
+   <Trigger Property="IsSelected" Value="True"><Setter TargetName="Surface" Property="Background" Value="#A3EBDA"/><Setter Property="Foreground" Value="#15332C"/></Trigger>
+   <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="White"/></Trigger>
+  </ControlTemplate.Triggers>
+ </ControlTemplate></Setter.Value></Setter>
+</Style>
 </UserControl.Resources>
 <Border CornerRadius="18" Background="#E6141820" BorderBrush="#70475769" BorderThickness="1"><Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Top">
 <StackPanel Name="ContentStack" Width="338" Margin="18">
@@ -84,6 +109,7 @@
        <GradientStop Color="Transparent" Offset=".98"/>
       </LinearGradientBrush>
      </Grid.OpacityMask>
+     <Grid Name="RainbowLight">
      <Path Data="{Binding Data, ElementName=LightCore}" Stroke="{Binding Stroke, ElementName=LightCore}"
            StrokeThickness="18" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity=".55">
       <Path.Effect><BlurEffect Radius="12"/></Path.Effect>
@@ -98,6 +124,11 @@
       <GradientStop Offset=".82" Color="#9B78FF"/><GradientStop Offset="1" Color="#FF577F"/>
      </LinearGradientBrush></Path.Stroke>
     </Path></Grid>
+     <Grid Name="StyleLight" Visibility="Collapsed">
+      <Canvas Name="StyleGlow" Opacity=".55"><Canvas.Effect><BlurEffect Radius="12"/></Canvas.Effect></Canvas>
+      <Canvas Name="StyleCore"><Canvas.Effect><BlurEffect Radius="7"/></Canvas.Effect></Canvas>
+     </Grid>
+    </Grid>
    </Grid>
 
   </Grid>
@@ -155,6 +186,33 @@
 <DockPanel><TextBlock Name="Percent" DockPanel.Dock="Right" Foreground="#A3EBDA" FontWeight="SemiBold"/><TextBlock Text="Brilho dos LEDs" FontWeight="SemiBold"/></DockPanel>
 <Slider Name="Intensity" Minimum="0" Maximum="100" Value="100" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,7,0,0" AutomationProperties.Name="Brilho da fita"/>
 </StackPanel></Border>
+</Expander>
+<Expander Name="StyleSection" Header="Estilo" Foreground="#F1F5FA" Margin="0,8,0,0" Padding="4" Expanded="RgbLayoutChanged" Collapsed="RgbLayoutChanged">
+ <Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0">
+  <StackPanel>
+   <ListBox Name="StyleGroups" Style="{StaticResource PlainList}" AutomationProperties.Name="Categorias de estilo">
+    <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource StyleItem}">
+     <Setter Property="Background" Value="#2B3240"/><Setter Property="FontSize" Value="12"/>
+     <Setter Property="Padding" Value="9,4"/><Setter Property="Margin" Value="0,0,5,5"/>
+    </Style></ListBox.ItemContainerStyle>
+   </ListBox>
+   <Border Background="#131A23" BorderBrush="#3A4655" BorderThickness="1" CornerRadius="11" Padding="4" Margin="0,4,0,0">
+    <ListBox Name="StyleList" Style="{StaticResource PlainList}" Height="176" AutomationProperties.Name="Estilos da fita">
+     <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource StyleItem}">
+      <Setter Property="Padding" Value="8,5"/><Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+     </Style></ListBox.ItemContainerStyle>
+     <ListBox.ItemTemplate><DataTemplate>
+      <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Number}" Width="28" Opacity=".65"/><TextBlock Text="{Binding Name}"/></StackPanel>
+     </DataTemplate></ListBox.ItemTemplate>
+    </ListBox>
+   </Border>
+   <TextBlock Name="StyleHint" FontSize="12" Foreground="#ADBBCD" Margin="0,7,0,0" TextWrapping="Wrap"/>
+   <DockPanel Margin="0,10,0,0"><TextBlock Name="StyleSpeedPercent" DockPanel.Dock="Right" Foreground="#A3EBDA" FontWeight="SemiBold"/><TextBlock Text="Velocidade" FontWeight="SemiBold"/></DockPanel>
+   <Slider Name="StyleSpeed" Minimum="0" Maximum="100" Value="50" TickFrequency="1" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,7,0,12" AutomationProperties.Name="Velocidade do estilo"/>
+   <Button Name="SaveStyle" Padding="10,8" FontSize="13" FontWeight="SemiBold" Background="#A3EBDA" Foreground="#15332C" Click="ToggleSavedStyle"/>
+  </StackPanel>
+ </Border>
 </Expander>
 <Expander Expanded="RgbLayoutChanged" Collapsed="RgbLayoutChanged" Header="Agendamento" Foreground="#F1F5FA" Margin="0,8,0,0" Padding="4">
  <Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0">
