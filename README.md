@@ -22,6 +22,10 @@ Em **Agendamento**, marque **Ligar a fita diariamente**, escolha o horário loca
 
 Quando a conexão cai ou um comando falha, o widget descarta comandos pendentes e tenta reconectar. O primeiro comando de controle na recuperação é desligar a fita. Durante a perda de comunicação, a fita pode permanecer no estado anterior.
 
+### Suspender, hibernar e sair
+
+Ao suspender, hibernar, sair da conta, desligar ou reiniciar o Windows, o painel apaga a fita e libera a conexão. Quando alguém volta a usar o computador, o painel reconecta com a fita apagada; o estilo ou a cor volta ao clicar em **Ligar** ou no horário agendado. Se a fita foi liberada antes com **Desconectar**, a suspensão não envia nada e o painel não reconecta sozinho.
+
 ### Troca de usuário
 
 Ao usar **Trocar usuário** no Windows, o painel da conta que sai cancela os comandos pendentes, interrompe a reconexão e libera a fita. Ao voltar, a conta ativa tenta conectar novamente. A troca de conta, por si só, não envia comandos de ligar ou desligar.

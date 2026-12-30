@@ -51,17 +51,68 @@ class Luz : ApplicationContext
             ArmSchedule(DateTime.Now);
             return;
         }
-        startupRetry.Stop();
         panel.FlushAdjustments();
-        restoreProfile = true;
+        deferProfileUntilOn = false;
+        DropConnection();
+    }
+
+    // Cancels everything in progress and frees the strip for another device.
+    void DropConnection()
+    {
+        startupRetry.Stop();
         sessionWork.Cancel();
         sessionWork.Dispose();
         sessionWork = new();
         pending.Clear();
         needsOff = false;
-        deferProfileUntilOn = false;
+        restoreProfile = true;
         ReleaseConnection();
         panel.ShowConnection(LightPanel.Link.Offline);
+    }
+
+    // Sleep and hibernation. Windows allows about two seconds before it suspends.
+    bool suspending;
+    bool reconnectOnResume;
+
+    void Suspend()
+    {
+        if (suspending || endingSession || exiting || !sessionActive || manuallyDisconnected) return;
+        suspending = reconnectOnResume = true;
+        startupRetry.Stop();
+        panel.FlushAdjustments();
+        if (running || channel != null && device.ConnectionStatus == BluetoothConnectionStatus.Connected)
+            TurnOffWithin(1700);
+        DropConnection();
+    }
+
+    void Resume(bool userPresent)
+    {
+        suspending = false;
+        // Windows may wake by itself. The strip stays free until someone uses the computer.
+        if (!userPresent || !reconnectOnResume) return;
+        reconnectOnResume = false;
+        if (channel == null) ReconnectOff();
+    }
+
+    // Reconnects with the light off. The style or color returns with the next power command.
+    void ReconnectOff()
+    {
+        if (endingSession || exiting || !sessionActive || manuallyDisconnected) return;
+        RequireOff();
+        StartAtLogon();
+    }
+
+    void TurnOffWithin(int milliseconds)
+    {
+        pending.Clear();
+        pending.AddLast((PowerPacket(false), false));
+        _ = ProcessPending();
+        // Keep BLE and UI continuations moving, but always release Windows before its timeout.
+        var deadline = System.Diagnostics.Stopwatch.StartNew();
+        while (running && deadline.ElapsedMilliseconds < milliseconds) {
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
     }
 
     bool running;
@@ -109,15 +160,7 @@ class Luz : ApplicationContext
         panel.ContentStack.SizeChanged += (s,e) => FitContent(e.NewSize.Height);
         panel.Disconnect += () => {
             manuallyDisconnected = true;
-            startupRetry.Stop();
-            sessionWork.Cancel();
-            sessionWork.Dispose();
-            sessionWork = new();
-            pending.Clear();
-            needsOff = false;
-            restoreProfile = true;
-            ReleaseConnection();
-            panel.ShowConnection(LightPanel.Link.Offline);
+            DropConnection();
         };
         panel.Reconnect += async () => {
             manuallyDisconnected = false;
@@ -225,7 +268,7 @@ class Luz : ApplicationContext
             TrackConsoleSession();
             if (!sessionActive) return;
             var now = DateTime.Now;
-            if (!schedule.Enabled || now < nextStart || endingSession || exiting) return;
+            if (!schedule.Enabled || now < nextStart || endingSession || exiting || suspending) return;
             bool due = now - nextStart < TimeSpan.FromMinutes(1);
             ArmSchedule(now);
             if (!due || needsOff) return;
@@ -265,7 +308,7 @@ class Luz : ApplicationContext
         needsOff = true;
         deferProfileUntilOn = true;
         pending.Clear();
-        if (endingSession || exiting || !sessionActive || !IsConsoleOwner) return;
+        if (endingSession || exiting || suspending || !sessionActive || !IsConsoleOwner) return;
         startupRetry.Interval = 15000;
         startupRetry.Start();
     }
@@ -280,20 +323,26 @@ class Luz : ApplicationContext
             }
             return IntPtr.Zero;
         }
+        const int powerBroadcast = 0x218, suspend = 4, resumeByUser = 7, resumeAutomatic = 0x12;
+        if (message == powerBroadcast) {
+            long change = wParam.ToInt64();
+            if (change == suspend) Suspend();
+            else if (change is resumeByUser or resumeAutomatic) Resume(change == resumeByUser);
+            else return IntPtr.Zero;
+            handled = true;
+            return new IntPtr(1);
+        }
         const int queryEndSession = 0x11, endSession = 0x16;
-        if (message == endSession && wParam == IntPtr.Zero) endingSession = false;
+        if (message == endSession && wParam == IntPtr.Zero && endingSession) {
+            // Another program cancelled the sign-out or shutdown.
+            endingSession = false;
+            ReconnectOff();
+        }
         if (message != queryEndSession || endingSession || exiting || !IsConsoleOwner) return IntPtr.Zero;
         endingSession = true;
         panel.FlushAdjustments();
-        pending.Clear();
-        pending.AddLast((PowerPacket(false), false));
-        _ = ProcessPending();
-        // Keep BLE and UI continuations moving, but always release Windows before the shutdown timeout.
-        var deadline = System.Diagnostics.Stopwatch.StartNew();
-        while (running && deadline.ElapsedMilliseconds < 3800) {
-            Application.DoEvents();
-            Thread.Sleep(10);
-        }
+        TurnOffWithin(3800);
+        DropConnection();
         handled = true;
         return new IntPtr(1);
     }
@@ -470,7 +519,7 @@ class Luz : ApplicationContext
     void Enqueue(byte[] packet, bool? power = null)
     {
         if (manuallyDisconnected) return;
-        if (endingSession || exiting || !sessionActive || !IsConsoleOwner) return;
+        if (endingSession || exiting || suspending || !sessionActive || !IsConsoleOwner) return;
         if (pending.Last != null && pending.Last.Value.packet[2] == packet[2])
             pending.RemoveLast();
         pending.AddLast((packet,power));
@@ -509,6 +558,8 @@ class Luz : ApplicationContext
                 await Write(next.packet);
                 if (next.packet[2] == 3) styleSettled = Environment.TickCount64 + StyleSettleMs;
                 if (next.power.HasValue) panel.ShowPower(next.power);
+                // Unacknowledged writes need a moment on the air before the connection is dropped.
+                if (next.power == false && (suspending || endingSession)) await Task.Delay(200, token);
                 if (next.power == true && deferProfileUntilOn && !endingSession && !needsOff) {
                     QueueProfile();
                     deferProfileUntilOn = false;
