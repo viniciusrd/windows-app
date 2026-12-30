@@ -22,7 +22,7 @@ class Luz : ApplicationContext
     readonly Wpf.Window popup = new() {
         WindowStyle = Wpf.WindowStyle.None, ResizeMode = Wpf.ResizeMode.NoResize,
         AllowsTransparency = true, Background = System.Windows.Media.Brushes.Transparent,
-        ShowInTaskbar = false, Topmost = true, Title = "Painel do Monitor"
+        ShowInTaskbar = false, Topmost = true, Title = "Painel Setup Gamer"
     };
     readonly LinkedList<(byte[] packet, bool? power)> pending = new();
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
@@ -203,7 +203,7 @@ class Luz : ApplicationContext
         menu.Items.Add("Abrir painel", null, (s,e) => ShowPanel());
         menu.Items.Add("Sair", null, (s,e) => ExitThread());
         icon.Icon = trayIcon;
-        icon.Text = "Painel do Monitor";
+        icon.Text = "Painel Setup Gamer";
         icon.ContextMenuStrip = menu;
         icon.MouseClick += (s,e) => {
             if (e.Button == MouseButtons.Left) {
@@ -511,7 +511,7 @@ class Luz : ApplicationContext
             File.WriteAllText(temp, JsonSerializer.Serialize(new[] { chosenPosition.Value.X, chosenPosition.Value.Y }));
             File.Move(temp, positionFile, true);
         } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
-            icon.ShowBalloonTip(3000, "Painel do Monitor", "Não foi possível salvar a posição neste perfil.", ToolTipIcon.Warning);
+            icon.ShowBalloonTip(3000, "Painel Setup Gamer", "Não foi possível salvar a posição neste perfil.", ToolTipIcon.Warning);
         }
     }
 

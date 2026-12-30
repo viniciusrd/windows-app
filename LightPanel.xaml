@@ -97,7 +97,7 @@
  <Button DockPanel.Dock="Right" Content="−" FontSize="18" Width="30" Height="28" Padding="0"
          ToolTip="Minimizar para a bandeja" AutomationProperties.Name="Minimizar para a bandeja" Click="MinimizePanel"/>
  <Border Background="Transparent" Cursor="SizeAll" MouseLeftButtonDown="GrabTitle" ToolTip="Arraste para mover o painel">
-  <TextBlock Text="Painel do Monitor" FontSize="25" FontWeight="SemiBold"/>
+  <TextBlock Text="Painel Setup Gamer" FontSize="25" FontWeight="SemiBold"/>
  </Border>
 </DockPanel>
 <DockPanel Margin="1,6,0,14" MinHeight="28">
