@@ -13,7 +13,8 @@ public partial class LightPanel
 {
     internal sealed record StyleChoice(int Id, int Speed);
 
-    // Raised only while the strip is on. Otherwise the choice is shown on the drawing and waits for the power command.
+    // Raised while the strip is connected, unless it was turned off here. After connecting, the app cannot tell
+    // whether the strip is lit, so it still sends the choice. Otherwise the choice waits for the power command.
     internal event Action<StyleChoice> StyleSelected;
     internal event Action<byte> StyleSpeedChanged;
     internal StyleChoice ActiveStyle => activeStyle == null ? null : new(activeStyle.Id, (int)StyleSpeed.Value);
@@ -29,6 +30,8 @@ public partial class LightPanel
     readonly DispatcherTimer styleTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(40) };
     readonly DispatcherTimer speedDebounce = new() { Interval = TimeSpan.FromMilliseconds(90) };
 
+    bool linked;
+    bool StylesReachStrip => linked && powerState != false;
     bool PreviewingStyle => activeStyle != null && StyleSection.IsExpanded;
 
     void InitializeStyles()
@@ -51,7 +54,7 @@ public partial class LightPanel
         StyleList.SelectionChanged += (s,e) => {
             if (showingStyle || StyleList.SelectedItem is not StripStyle style) return;
             SetActiveStyle(style);
-            if (powerState == true) StyleSelected?.Invoke(ActiveStyle);
+            if (StylesReachStrip) StyleSelected?.Invoke(ActiveStyle);
         };
         StyleSpeed.ValueChanged += (s,e) => {
             UpdateStyleControls();
@@ -60,7 +63,7 @@ public partial class LightPanel
         };
         speedDebounce.Tick += (s,e) => {
             speedDebounce.Stop();
-            if (powerState == true && activeStyle != null) StyleSpeedChanged?.Invoke((byte)StyleSpeed.Value);
+            if (StylesReachStrip && activeStyle != null) StyleSpeedChanged?.Invoke((byte)StyleSpeed.Value);
         };
         try {
             var saved = JsonSerializer.Deserialize<StyleChoice>(File.ReadAllText(stylePath));
@@ -111,7 +114,8 @@ public partial class LightPanel
         SaveStyle.ToolTip = saved ? "Remover o estilo salvo deste usuário do Windows" : "Salvar o estilo para este usuário do Windows";
         System.Windows.Automation.AutomationProperties.SetName(SaveStyle, (string)SaveStyle.ToolTip);
         StyleHint.Text = activeStyle == null ? "Escolha um estilo para ver no monitor acima."
-            : powerState == true ? "Tocando na fita." : "Só no desenho. Clique em Ligar para tocar na fita.";
+            : !StylesReachStrip ? "Só no desenho. Clique em Ligar para tocar na fita."
+            : powerState == true ? "Tocando na fita." : "Enviado à fita. Se ela estiver apagada, clique em Ligar.";
     }
 
     void ToggleSavedStyle(object sender, RoutedEventArgs e)

@@ -23,7 +23,9 @@ public partial class LightPanel : UserControl
     public enum Link { Offline, Connecting, Online }
     public void ShowConnection(Link state)
     {
-        if (state != Link.Online) ShowPower(null);
+        linked = state == Link.Online;
+        if (!linked) ShowPower(null);
+        UpdateStyleControls();
         ConnectionLabel.Text = state switch { Link.Online => "Conectada", Link.Connecting => "Conectando…", _ => "Desconectada" };
         bool connecting = state == Link.Connecting;
         Indicator.Visibility = connecting ? Visibility.Collapsed : Visibility.Visible;
