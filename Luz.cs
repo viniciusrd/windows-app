@@ -78,11 +78,8 @@ class Luz : ApplicationContext
     {
         if (suspending || endingSession || exiting || !sessionActive || manuallyDisconnected) return;
         suspending = reconnectOnResume = true;
-        startupRetry.Stop();
         panel.FlushAdjustments();
-        if (running || channel != null && device.ConnectionStatus == BluetoothConnectionStatus.Connected)
-            TurnOffWithin(1700);
-        DropConnection();
+        TurnOffAndRelease(1500);
     }
 
     void Resume(bool userPresent)
@@ -102,17 +99,37 @@ class Luz : ApplicationContext
         StartAtLogon();
     }
 
-    void TurnOffWithin(int milliseconds)
+    // Windows is waiting inside a sent message here. Bluetooth calls on this thread can fail or never return in that
+    // state, so another thread cancels the current work, sends OFF and closes the connection. This one only waits.
+    void TurnOffAndRelease(int milliseconds)
     {
+        startupRetry.Stop();
         pending.Clear();
-        pending.AddLast((PowerPacket(false), false));
-        _ = ProcessPending();
-        // Keep BLE and UI continuations moving, but always release Windows before its timeout.
-        var deadline = System.Diagnostics.Stopwatch.StartNew();
-        while (running && deadline.ElapsedMilliseconds < milliseconds) {
-            Application.DoEvents();
-            Thread.Sleep(10);
-        }
+        needsOff = false;
+        restoreProfile = true;
+        var work = sessionWork;
+        sessionWork = new();
+        var (link, gatt, strip) = (channel, service, device);
+        channel = null;
+        service = null;
+        device = null;
+        var cancel = Task.Run(work.Cancel);
+        var release = Task.Run(async () => {
+            try {
+                if (link != null) {
+                    await Send(link, PowerPacket(false), CancellationToken.None);
+                    // Unacknowledged writes need a moment on the air before the connection closes.
+                    await Task.Delay(200);
+                }
+            } finally {
+                if (strip != null) strip.ConnectionStatusChanged -= ConnectionChanged;
+                gatt?.Dispose();
+                strip?.Dispose();
+            }
+        });
+        try { Task.WaitAll(new[] { cancel, release }, milliseconds); }
+        catch (AggregateException) { } // The strip was already out of reach.
+        panel.ShowConnection(LightPanel.Link.Offline);
     }
 
     bool running;
@@ -341,8 +358,7 @@ class Luz : ApplicationContext
         if (message != queryEndSession || endingSession || exiting || !IsConsoleOwner) return IntPtr.Zero;
         endingSession = true;
         panel.FlushAdjustments();
-        TurnOffWithin(3800);
-        DropConnection();
+        TurnOffAndRelease(3000);
         handled = true;
         return new IntPtr(1);
     }
@@ -350,22 +366,18 @@ class Luz : ApplicationContext
     static bool IsStrip(string name) => name.StartsWith("OF10", StringComparison.OrdinalIgnoreCase)
         || name.StartsWith("MELK-OF10", StringComparison.OrdinalIgnoreCase);
 
-    static async Task<ulong> FindStrip(bool shutdown, CancellationToken token)
+    static async Task<ulong> FindStrip(CancellationToken token)
     {
         var addresses = new HashSet<ulong>();
-        var found = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
         watcher.Received += (sender, ev) => {
             var name = ev.Advertisement.LocalName;
             if (IsStrip(name))
-                lock (addresses) { addresses.Add(ev.BluetoothAddress); found.TrySetResult(true); }
+                lock (addresses) addresses.Add(ev.BluetoothAddress);
         };
         watcher.Start();
         try {
-            if (shutdown) {
-                await Task.WhenAny(found.Task, Task.Delay(1700,token));
-                if (found.Task.IsCompleted) await Task.Delay(200,token);
-            } else await Task.Delay(4500,token);
+            await Task.Delay(4500,token);
             if (watcher.Status == BluetoothLEAdvertisementWatcherStatus.Aborted)
                 throw new Exception("Ative o Bluetooth do Windows e tente novamente.");
             lock (addresses) {
@@ -373,20 +385,18 @@ class Luz : ApplicationContext
                 foreach (ulong address in addresses) return address;
             }
             // A connected controller may stop advertising while Windows still knows the connection.
-            if (!shutdown) {
-                var connected = await Windows.Devices.Enumeration.DeviceInformation.FindAllAsync(
-                    BluetoothLEDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected));
-                Windows.Devices.Enumeration.DeviceInformation match = null;
-                foreach (var candidate in connected) {
-                    if (!IsStrip(candidate.Name)) continue;
-                    if (match != null) throw new Exception("Há várias fitas OF10 conectadas.");
-                    match = candidate;
-                }
-                token.ThrowIfCancellationRequested();
-                if (match != null) {
-                    using var known = await BluetoothLEDevice.FromIdAsync(match.Id);
-                    if (known != null) return known.BluetoothAddress;
-                }
+            var connected = await Windows.Devices.Enumeration.DeviceInformation.FindAllAsync(
+                BluetoothLEDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected));
+            Windows.Devices.Enumeration.DeviceInformation match = null;
+            foreach (var candidate in connected) {
+                if (!IsStrip(candidate.Name)) continue;
+                if (match != null) throw new Exception("Há várias fitas OF10 conectadas.");
+                match = candidate;
+            }
+            token.ThrowIfCancellationRequested();
+            if (match != null) {
+                using var known = await BluetoothLEDevice.FromIdAsync(match.Id);
+                if (known != null) return known.BluetoothAddress;
             }
             throw new Exception("OF10 não encontrada. Confira a alimentação e feche o Magic Lantern no iPhone.");
         } finally { watcher.Stop(); }
@@ -397,7 +407,7 @@ class Luz : ApplicationContext
         if (channel != null && device.ConnectionStatus == BluetoothConnectionStatus.Connected) return;
         ReleaseConnection();
         panel.ShowConnection(LightPanel.Link.Connecting);
-        address ??= await FindStrip(endingSession,token);
+        address ??= await FindStrip(token);
         token.ThrowIfCancellationRequested();
         device = await BluetoothLEDevice.FromBluetoothAddressAsync(address.Value).AsTask(token);
         token.ThrowIfCancellationRequested();
@@ -434,11 +444,13 @@ class Luz : ApplicationContext
         panel.ShowConnection(online ? LightPanel.Link.Online : LightPanel.Link.Offline);
     }
 
-    async Task Write(byte[] bytes)
+    Task Write(byte[] bytes) => Send(channel, bytes, sessionWork.Token);
+
+    static async Task Send(GattCharacteristic channel, byte[] bytes, CancellationToken token)
     {
         var mode = channel.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse)
             ? GattWriteOption.WriteWithoutResponse : GattWriteOption.WriteWithResponse;
-        if (await channel.WriteValueAsync(bytes.AsBuffer(), mode).AsTask(sessionWork.Token) != GattCommunicationStatus.Success)
+        if (await channel.WriteValueAsync(bytes.AsBuffer(), mode).AsTask(token) != GattCommunicationStatus.Success)
             throw new Exception("Falha no envio. Verifique a conexão da fita.");
     }
 
@@ -528,7 +540,7 @@ class Luz : ApplicationContext
 
     async Task<bool> ProcessPending()
     {
-        if (running || !IsConsoleOwner || !sessionActive || (manuallyDisconnected && !endingSession)) return false;
+        if (running || !IsConsoleOwner || !sessionActive || manuallyDisconnected || suspending || endingSession || exiting) return false;
         var token = sessionWork.Token;
         running = true;
         try {
@@ -558,8 +570,6 @@ class Luz : ApplicationContext
                 await Write(next.packet);
                 if (next.packet[2] == 3) styleSettled = Environment.TickCount64 + StyleSettleMs;
                 if (next.power.HasValue) panel.ShowPower(next.power);
-                // Unacknowledged writes need a moment on the air before the connection is dropped.
-                if (next.power == false && (suspending || endingSession)) await Task.Delay(200, token);
                 if (next.power == true && deferProfileUntilOn && !endingSession && !needsOff) {
                     QueueProfile();
                     deferProfileUntilOn = false;

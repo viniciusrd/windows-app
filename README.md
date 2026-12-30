@@ -24,7 +24,7 @@ Quando a conexão cai ou um comando falha, o widget descarta comandos pendentes 
 
 ### Suspender, hibernar e sair
 
-Ao suspender, hibernar, sair da conta, desligar ou reiniciar o Windows, o painel apaga a fita e libera a conexão. Quando alguém volta a usar o computador, o painel reconecta com a fita apagada; o estilo ou a cor volta ao clicar em **Ligar** ou no horário agendado. Se a fita foi liberada antes com **Desconectar**, a suspensão não envia nada e o painel não reconecta sozinho.
+Ao suspender, hibernar, sair da conta, desligar ou reiniciar o Windows, o painel apaga a fita e libera a conexão. Quando alguém volta a usar o computador, o painel reconecta com a fita apagada; o estilo ou a cor volta ao clicar em **Ligar** ou no horário agendado. Só é possível apagar a fita se ela estiver conectada nesse momento. Se ela foi liberada antes com **Desconectar**, o painel não envia nada e não reconecta sozinho ao acordar.
 
 ### Troca de usuário
 
