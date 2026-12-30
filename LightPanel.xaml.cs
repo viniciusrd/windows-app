@@ -25,7 +25,10 @@ public partial class LightPanel : UserControl
     {
         if (state != Link.Online) ShowPower(null);
         ConnectionLabel.Text = state switch { Link.Online => "Conectada", Link.Connecting => "Conectando…", _ => "Desconectada" };
-        Indicator.Fill = state switch { Link.Online => Brushes.Aquamarine, Link.Connecting => Brushes.Gold, _ => Brushes.LightSlateGray };
+        bool connecting = state == Link.Connecting;
+        Indicator.Visibility = connecting ? Visibility.Collapsed : Visibility.Visible;
+        Indicator.Fill = state == Link.Online ? Brushes.Aquamarine : Brushes.LightCoral;
+        ConnectionSpinner.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
         Retry.Visibility = state == Link.Offline ? Visibility.Visible : Visibility.Collapsed;
     }
     void RetryConnection(object sender, RoutedEventArgs e) => Reconnect?.Invoke();
@@ -35,6 +38,12 @@ public partial class LightPanel : UserControl
     public LightPanel()
     {
         InitializeComponent();
+        ConnectionSpinner.IsVisibleChanged += (s,e) => {
+            var rotation = ConnectionSpinner.IsVisible && SystemParameters.ClientAreaAnimation
+                ? new DoubleAnimation(0,360,TimeSpan.FromMilliseconds(850)) { RepeatBehavior = RepeatBehavior.Forever }
+                : null;
+            SpinnerRotation.BeginAnimation(RotateTransform.AngleProperty,rotation);
+        };
         DisplaySlider.ValueChanged += DisplayChanged;
         IsVisibleChanged += (s,e) => AnimateBacklight(powerState == true);
         LoadFavorites();

@@ -52,7 +52,15 @@
 <DockPanel Margin="1,6,0,14" MinHeight="28">
  <Button Name="Retry" DockPanel.Dock="Right" Content="Reconectar" FontSize="12" Padding="9,4" Margin="5,0,0,0" Click="RetryConnection"/>
  <DockPanel VerticalAlignment="Center">
-  <Ellipse Name="Indicator" Width="7" Height="7" Fill="#A8B4C4" Margin="0,0,5,0"/>
+  <Grid Width="12" Height="12" Margin="0,0,5,0" VerticalAlignment="Center" IsHitTestVisible="False">
+   <Ellipse Name="Indicator" Width="7" Height="7" Fill="#F58B92"/>
+   <Grid Name="ConnectionSpinner" Visibility="Collapsed">
+    <Ellipse Margin="1" Stroke="#465260" StrokeThickness="1.5"/>
+    <Path Data="M6,1 A5,5 0 0 1 11,6" Stroke="#A3EBDA" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" RenderTransformOrigin=".5,.5">
+     <Path.RenderTransform><RotateTransform x:Name="SpinnerRotation"/></Path.RenderTransform>
+    </Path>
+   </Grid>
+  </Grid>
   <TextBlock Name="ConnectionLabel" Text="Desconectada" FontSize="12" FontWeight="SemiBold"/>
   <TextBlock Text="  ·  OF10  ·  " FontSize="12" Foreground="#A5B2C5"/>
   <TextBlock Name="MonitorName" FontSize="12" Foreground="#ADBBCD" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
