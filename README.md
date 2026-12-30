@@ -16,7 +16,7 @@ O controle anterior pelo navegador continua disponível em **index.html**.
 
 ### Automação no Windows
 
-Execute **Ativar-Inicializacao.ps1** após compilar para registrar o widget no login do usuário atual. No login ele apenas procura e conecta à OF10. Durante o encerramento normal da sessão, tenta apagar a fita antes que o Windows encerre o Bluetooth.
+Execute **Ativar-Inicializacao.ps1** após compilar para registrar o widget no login do usuário atual. Quem já usava a versão chamada Painel do Monitor precisa executá-lo de novo, porque o nome do executável mudou; a entrada antiga é removida. No login ele apenas procura e conecta à OF10. Durante o encerramento normal da sessão, tenta apagar a fita antes que o Windows encerre o Bluetooth.
 
 Em **Agendamento**, marque **Ligar a fita diariamente**, escolha o horário local e clique em **Salvar**. A programação começa desativada, com 18:00 como sugestão. Deixe o widget em execução no horário escolhido. O acionamento usa o estilo salvo no perfil ou, sem estilo salvo, a cor. O brilho salvo vale nos dois casos. Entrar no Windows depois do horário não dispara um acionamento atrasado.
 
