@@ -101,7 +101,7 @@
  </Border>
 </DockPanel>
 <DockPanel Margin="1,6,0,14" MinHeight="28">
- <Button Name="Retry" DockPanel.Dock="Right" Content="Reconectar" FontSize="12" Padding="9,4" Margin="5,0,0,0" Click="RetryConnection"/>
+ <Button Name="Retry" DockPanel.Dock="Right" Content="Conectar" Background="SeaGreen" FontSize="11" VerticalAlignment="Center" Padding="8,3" Margin="5,0,0,0" Click="RetryConnection"/>
  <DockPanel VerticalAlignment="Center">
   <Grid Width="12" Height="12" Margin="0,0,5,0" VerticalAlignment="Center" IsHitTestVisible="False">
    <Ellipse Name="Indicator" Width="7" Height="7" Fill="#F58B92"/>

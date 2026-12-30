@@ -20,6 +20,8 @@ public partial class LightPanel : UserControl
     public event Action MinimizeRequested;
     public event Action DragRequested;
     public event Action Reconnect;
+    public event Action Disconnect;
+    Link connectionState;
     public enum Link { Offline, Connecting, Online }
     public void ShowConnection(Link state)
     {
@@ -32,9 +34,18 @@ public partial class LightPanel : UserControl
         Indicator.Visibility = connecting ? Visibility.Collapsed : Visibility.Visible;
         Indicator.Fill = state == Link.Online ? Brushes.Aquamarine : Brushes.LightCoral;
         ConnectionSpinner.Visibility = connecting ? Visibility.Visible : Visibility.Collapsed;
-        Retry.Visibility = state == Link.Offline ? Visibility.Visible : Visibility.Collapsed;
+        connectionState = state;
+        Retry.Visibility = connecting ? Visibility.Hidden : Visibility.Visible;
+        Retry.Content = state == Link.Online ? "Desconectar" : "Conectar";
+        Retry.Background = state == Link.Online ? new SolidColorBrush(Color.FromRgb(43,50,64)) : Brushes.SeaGreen;
+        Retry.Foreground = state == Link.Online ? new SolidColorBrush(Color.FromRgb(218,230,242)) : Foreground;
+        Retry.ToolTip = state == Link.Online ? "Desconectar a fita LED" : "Conectar a fita LED";
     }
-    void RetryConnection(object sender, RoutedEventArgs e) => Reconnect?.Invoke();
+    void RetryConnection(object sender, RoutedEventArgs e)
+    {
+        if (connectionState == Link.Online) Disconnect?.Invoke();
+        else if (connectionState == Link.Offline) Reconnect?.Invoke();
+    }
     Drawing.Color selected = Drawing.Color.White;
     readonly System.Windows.Threading.DispatcherTimer debounce = new() { Interval = TimeSpan.FromMilliseconds(90) };
 
@@ -322,7 +333,7 @@ public partial class LightPanel : UserControl
     {
         Canvas.SetLeft(Marker, Radius + Math.Cos(hue)*Radius*saturation - Marker.Width/2);
         Canvas.SetTop(Marker, Radius + Math.Sin(hue)*Radius*saturation - Marker.Height/2);
-        if (color.ToArgb() == selected.ToArgb() && Wheel.IsMouseCaptured) return;
+        if (HasAdjustments && color.ToArgb() == selected.ToArgb() && Wheel.IsMouseCaptured) return;
         selected = color;
         UpdateFavoriteToggle();
         Sample.Background = new SolidColorBrush(Color.FromRgb(color.R,color.G,color.B));

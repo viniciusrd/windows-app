@@ -21,3 +21,8 @@ Execute **Ativar-Inicializacao.ps1** após compilar para registrar o widget no l
 Em **Agendamento**, marque **Ligar a fita diariamente**, escolha o horário local e clique em **Salvar**. A programação começa desativada, com 18:00 como sugestão. Deixe o widget em execução no horário escolhido. O acionamento usa o estilo salvo no perfil ou, sem estilo salvo, a cor. O brilho salvo vale nos dois casos. Entrar no Windows depois do horário não dispara um acionamento atrasado.
 
 Quando a conexão cai ou um comando falha, o widget descarta comandos pendentes e tenta reconectar. O primeiro comando de controle na recuperação é desligar a fita. Durante a perda de comunicação, a fita pode permanecer no estado anterior.
+
+### Troca de usuário
+
+Ao usar **Trocar usuário** no Windows, o painel da conta que sai cancela os comandos pendentes, interrompe a reconexão e libera a fita. Ao voltar, a conta ativa tenta conectar novamente. A troca de conta, por si só, não envia comandos de ligar ou desligar.
+A seleção pendente é gravada ao sair da sessão. Quando a conta volta a assumir a fita, o painel reaplica o estilo ativo dessa conta ou, sem estilo, a cor. O brilho salvo vale nos dois casos.

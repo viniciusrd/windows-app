@@ -25,9 +25,51 @@ class Luz : ApplicationContext
         ShowInTaskbar = false, Topmost = true, Title = "Painel do Monitor"
     };
     readonly LinkedList<(byte[] packet, bool? power)> pending = new();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern uint WTSGetActiveConsoleSessionId();
+
+    readonly int sessionId = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+    [System.Runtime.InteropServices.DllImport("wtsapi32.dll")]
+    static extern bool WTSRegisterSessionNotification(IntPtr hwnd, uint flags);
+    [System.Runtime.InteropServices.DllImport("wtsapi32.dll")]
+    static extern bool WTSUnRegisterSessionNotification(IntPtr hwnd);
+    bool receivesSessionChanges;
+    bool consoleDetached;
+    bool sessionActive;
+    CancellationTokenSource sessionWork = new();
+
+    bool IsConsoleOwner => WTSGetActiveConsoleSessionId() == (uint)sessionId;
+
+    void TrackConsoleSession()
+    {
+        bool active = !consoleDetached && IsConsoleOwner;
+        if (sessionActive == active) return;
+        sessionActive = active;
+        if (active) {
+            manuallyDisconnected = false;
+            StartAtLogon();
+            ArmSchedule(DateTime.Now);
+            return;
+        }
+        startupRetry.Stop();
+        panel.FlushAdjustments();
+        restoreProfile = true;
+        sessionWork.Cancel();
+        sessionWork.Dispose();
+        sessionWork = new();
+        pending.Clear();
+        needsOff = false;
+        deferProfileUntilOn = false;
+        ReleaseConnection();
+        panel.ShowConnection(LightPanel.Link.Offline);
+    }
+
     bool running;
+    bool manuallyDisconnected;
     bool endingSession;
     bool needsOff;
+    bool restoreProfile = true;
+    bool deferProfileUntilOn;
     bool exiting;
     readonly System.Windows.Forms.Timer startupRetry = new() { Interval = 15000 };
     HwndSource sessionWindow;
@@ -65,9 +107,26 @@ class Luz : ApplicationContext
         panel.CloseRequested += popup.Close;
         panel.DragRequested += DragPanel;
         panel.ContentStack.SizeChanged += (s,e) => FitContent(e.NewSize.Height);
-        panel.Reconnect += async () => await ProcessPending();
+        panel.Disconnect += () => {
+            manuallyDisconnected = true;
+            startupRetry.Stop();
+            sessionWork.Cancel();
+            sessionWork.Dispose();
+            sessionWork = new();
+            pending.Clear();
+            needsOff = false;
+            restoreProfile = true;
+            ReleaseConnection();
+            panel.ShowConnection(LightPanel.Link.Offline);
+        };
+        panel.Reconnect += async () => {
+            manuallyDisconnected = false;
+            if (running) StartAtLogon();
+            else await ProcessPending();
+        };
         panel.Power += enabled => {
-
+            // A style still waiting must not hold back the OFF. Turning on queues it again.
+            if (!enabled) DropPendingStyle();
             Enqueue(PowerPacket(enabled), enabled);
             if (enabled && panel.ActiveStyle is { } style) EnqueueStyle(style);
         };
@@ -86,12 +145,14 @@ class Luz : ApplicationContext
                 if (popup.IsVisible) popup.Hide(); else ShowPanel();
             }
         };
+        sessionActive = IsConsoleOwner;
         ConfigureAutomation();
         icon.Visible = true;
         // A top-level hidden HWND receives session broadcasts even when the panel has never opened.
         sessionWindow = new HwndSource(new HwndSourceParameters("LuzMonitor.Session") {
             WindowStyle = 0, Width = 0, Height = 0, HwndSourceHook = SessionMessage
         });
+        receivesSessionChanges = WTSRegisterSessionNotification(sessionWindow.Handle, 0);
     }
 
     static byte[] ColorPacket(Color c) => new byte[]{126,0,5,3,c.R,c.G,c.B,0,239};
@@ -103,15 +164,32 @@ class Luz : ApplicationContext
     const int StyleSettleMs = 400;
     long styleSettled;
 
-    void EnqueueStyle(LightPanel.StyleChoice style)
+    void DropPendingStyle()
     {
         for (var node = pending.First; node != null;) {
             var next = node.Next;
             if (node.Value.packet[2] is 2 or 3) pending.Remove(node);
             node = next;
         }
+    }
+
+    void EnqueueStyle(LightPanel.StyleChoice style)
+    {
+        DropPendingStyle();
         Enqueue(StylePacket(style.Id));
         Enqueue(SpeedPacket(style.Speed));
+    }
+
+    // Puts the active style, or the color when there is none, and the brightness ahead of the queue.
+    // A color would end the style on the strip, so only one of them is sent.
+    void QueueProfile()
+    {
+        if (panel.HasAdjustments) pending.AddFirst((BrightnessPacket(panel.CurrentBrightness), null));
+        if (panel.ActiveStyle is { } style) {
+            foreach (var item in pending) if (item.packet[2] == 3) return; // Already queued.
+            pending.AddFirst((SpeedPacket(style.Speed), null));
+            pending.AddFirst((StylePacket(style.Id), null));
+        } else if (panel.HasAdjustments) pending.AddFirst((ColorPacket(panel.CurrentColor), null));
     }
 
     sealed record Schedule(bool Enabled = false, int Hour = 18, int Minute = 0);
@@ -144,11 +222,14 @@ class Luz : ApplicationContext
         };
         ArmSchedule(DateTime.Now);
         scheduleTimer.Tick += (s,e) => {
+            TrackConsoleSession();
+            if (!sessionActive) return;
             var now = DateTime.Now;
             if (!schedule.Enabled || now < nextStart || endingSession || exiting) return;
             bool due = now - nextStart < TimeSpan.FromMinutes(1);
             ArmSchedule(now);
             if (!due || needsOff) return;
+            manuallyDisconnected = false;
             pending.AddLast((PowerPacket(true), true));
             if (panel.RestoreSavedStyle() is { } style) {
                 pending.AddLast((StylePacket(style.Id), null));
@@ -182,16 +263,26 @@ class Luz : ApplicationContext
     void RequireOff()
     {
         needsOff = true;
+        deferProfileUntilOn = true;
         pending.Clear();
-        if (endingSession || exiting) return;
+        if (endingSession || exiting || !sessionActive || !IsConsoleOwner) return;
         startupRetry.Interval = 15000;
         startupRetry.Start();
     }
     IntPtr SessionMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        const int sessionChange = 0x02B1, consoleConnect = 1, consoleDisconnect = 2;
+        if (message == sessionChange && lParam.ToInt64() == sessionId) {
+            long reason = wParam.ToInt64();
+            if (reason == consoleDisconnect || reason == consoleConnect) {
+                consoleDetached = reason == consoleDisconnect;
+                TrackConsoleSession();
+            }
+            return IntPtr.Zero;
+        }
         const int queryEndSession = 0x11, endSession = 0x16;
         if (message == endSession && wParam == IntPtr.Zero) endingSession = false;
-        if (message != queryEndSession || endingSession || exiting) return IntPtr.Zero;
+        if (message != queryEndSession || endingSession || exiting || !IsConsoleOwner) return IntPtr.Zero;
         endingSession = true;
         panel.FlushAdjustments();
         pending.Clear();
@@ -207,51 +298,75 @@ class Luz : ApplicationContext
         return new IntPtr(1);
     }
 
-    static async Task<ulong> FindStrip(bool shutdown)
+    static bool IsStrip(string name) => name.StartsWith("OF10", StringComparison.OrdinalIgnoreCase)
+        || name.StartsWith("MELK-OF10", StringComparison.OrdinalIgnoreCase);
+
+    static async Task<ulong> FindStrip(bool shutdown, CancellationToken token)
     {
         var addresses = new HashSet<ulong>();
         var found = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
         watcher.Received += (sender, ev) => {
             var name = ev.Advertisement.LocalName;
-            if (name.StartsWith("OF10", StringComparison.OrdinalIgnoreCase) ||
-                name.StartsWith("MELK-OF10", StringComparison.OrdinalIgnoreCase))
+            if (IsStrip(name))
                 lock (addresses) { addresses.Add(ev.BluetoothAddress); found.TrySetResult(true); }
         };
         watcher.Start();
         try {
             if (shutdown) {
-                await Task.WhenAny(found.Task, Task.Delay(1700));
-                if (found.Task.IsCompleted) await Task.Delay(200);
-            } else await Task.Delay(4500);
+                await Task.WhenAny(found.Task, Task.Delay(1700,token));
+                if (found.Task.IsCompleted) await Task.Delay(200,token);
+            } else await Task.Delay(4500,token);
             if (watcher.Status == BluetoothLEAdvertisementWatcherStatus.Aborted)
                 throw new Exception("Ative o Bluetooth do Windows e tente novamente.");
             lock (addresses) {
                 if (addresses.Count > 1) throw new Exception("Há várias fitas OF10 próximas. Deixe só a desejada alimentada.");
                 foreach (ulong address in addresses) return address;
             }
+            // A connected controller may stop advertising while Windows still knows the connection.
+            if (!shutdown) {
+                var connected = await Windows.Devices.Enumeration.DeviceInformation.FindAllAsync(
+                    BluetoothLEDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected));
+                Windows.Devices.Enumeration.DeviceInformation match = null;
+                foreach (var candidate in connected) {
+                    if (!IsStrip(candidate.Name)) continue;
+                    if (match != null) throw new Exception("Há várias fitas OF10 conectadas.");
+                    match = candidate;
+                }
+                token.ThrowIfCancellationRequested();
+                if (match != null) {
+                    using var known = await BluetoothLEDevice.FromIdAsync(match.Id);
+                    if (known != null) return known.BluetoothAddress;
+                }
+            }
             throw new Exception("OF10 não encontrada. Confira a alimentação e feche o Magic Lantern no iPhone.");
         } finally { watcher.Stop(); }
     }
 
-    async Task Connect()
+    async Task Connect(CancellationToken token)
     {
         if (channel != null && device.ConnectionStatus == BluetoothConnectionStatus.Connected) return;
         ReleaseConnection();
         panel.ShowConnection(LightPanel.Link.Connecting);
-        address ??= await FindStrip(endingSession);
-        device = await BluetoothLEDevice.FromBluetoothAddressAsync(address.Value);
+        address ??= await FindStrip(endingSession,token);
+        token.ThrowIfCancellationRequested();
+        device = await BluetoothLEDevice.FromBluetoothAddressAsync(address.Value).AsTask(token);
+        token.ThrowIfCancellationRequested();
         if (device == null) throw new Exception("A fita ficou indisponível.");
-        var services = await device.GetGattServicesForUuidAsync(BluetoothUuidHelper.FromShortId(0xfff0));
+        var services = await device.GetGattServicesForUuidAsync(BluetoothUuidHelper.FromShortId(0xfff0), BluetoothCacheMode.Uncached).AsTask(token);
         if (services.Status != GattCommunicationStatus.Success || services.Services.Count == 0)
             throw new Exception("Serviço Bluetooth da fita indisponível.");
         service = services.Services[0];
-        var result = await service.GetCharacteristicsForUuidAsync(BluetoothUuidHelper.FromShortId(0xfff3));
+        token.ThrowIfCancellationRequested();
+        var result = await service.GetCharacteristicsForUuidAsync(BluetoothUuidHelper.FromShortId(0xfff3), BluetoothCacheMode.Uncached).AsTask(token);
+        token.ThrowIfCancellationRequested();
         if (result.Status != GattCommunicationStatus.Success || result.Characteristics.Count == 0)
             throw new Exception("Canal de controle da fita indisponível.");
         channel = result.Characteristics[0];
         await Write(new byte[]{126,7,131});
+        token.ThrowIfCancellationRequested();
         await Write(new byte[]{126,4,4});
+        token.ThrowIfCancellationRequested();
         device.ConnectionStatusChanged += ConnectionChanged;
         UpdateLink(device);
     }
@@ -274,7 +389,7 @@ class Luz : ApplicationContext
     {
         var mode = channel.CharacteristicProperties.HasFlag(GattCharacteristicProperties.WriteWithoutResponse)
             ? GattWriteOption.WriteWithoutResponse : GattWriteOption.WriteWithResponse;
-        if (await channel.WriteValueAsync(bytes.AsBuffer(), mode) != GattCommunicationStatus.Success)
+        if (await channel.WriteValueAsync(bytes.AsBuffer(), mode).AsTask(sessionWork.Token) != GattCommunicationStatus.Success)
             throw new Exception("Falha no envio. Verifique a conexão da fita.");
     }
 
@@ -354,7 +469,8 @@ class Luz : ApplicationContext
     }
     void Enqueue(byte[] packet, bool? power = null)
     {
-        if (endingSession || exiting) return;
+        if (manuallyDisconnected) return;
+        if (endingSession || exiting || !sessionActive || !IsConsoleOwner) return;
         if (pending.Last != null && pending.Last.Value.packet[2] == packet[2])
             pending.RemoveLast();
         pending.AddLast((packet,power));
@@ -363,12 +479,19 @@ class Luz : ApplicationContext
 
     async Task<bool> ProcessPending()
     {
-        if (running) return false;
+        if (running || !IsConsoleOwner || !sessionActive || (manuallyDisconnected && !endingSession)) return false;
+        var token = sessionWork.Token;
         running = true;
         try {
-            await Connect();
+            await Connect(token);
 
+            // Already queued user actions must win over the initial profile.
+            // A recovery/shutdown OFF must also remain the last instruction to the strip.
+            if (restoreProfile && !endingSession && !needsOff && !deferProfileUntilOn) QueueProfile();
+            restoreProfile = false;
             while (needsOff || pending.First != null) {
+                token.ThrowIfCancellationRequested();
+                if (!IsConsoleOwner) { TrackConsoleSession(); return false; }
                 if (needsOff) {
                     needsOff = false;
                     await Write(PowerPacket(false));
@@ -378,16 +501,25 @@ class Luz : ApplicationContext
                 var next = pending.First.Value;
                 long settling = styleSettled - Environment.TickCount64;
                 if (settling > 0 && !next.power.HasValue) {
-                    await Task.Delay((int)settling);
+                    // Short steps let a shutdown or recovery OFF go out without waiting for the style.
+                    await Task.Delay((int)Math.Min(settling, 40), token);
                     continue;
                 }
                 pending.RemoveFirst();
                 await Write(next.packet);
                 if (next.packet[2] == 3) styleSettled = Environment.TickCount64 + StyleSettleMs;
                 if (next.power.HasValue) panel.ShowPower(next.power);
+                if (next.power == true && deferProfileUntilOn && !endingSession && !needsOff) {
+                    QueueProfile();
+                    deferProfileUntilOn = false;
+                }
 
             }
+        } catch (Exception) when (token.IsCancellationRequested || !IsConsoleOwner) {
+            ReleaseConnection();
+            return false;
         } catch (Exception ex) {
+            restoreProfile = true;
             RequireOff();
             ReleaseConnection();
             address = null;
@@ -402,8 +534,11 @@ class Luz : ApplicationContext
         ReleaseConnection();
         panel.FlushAdjustments();
         exiting = true;
+        sessionWork.Cancel();
+        sessionWork.Dispose();
         startupRetry.Dispose();
         scheduleTimer.Dispose();
+        if (receivesSessionChanges) WTSUnRegisterSessionNotification(sessionWindow.Handle);
         sessionWindow.Dispose();
         icon.Visible = false;
         icon.Dispose();
