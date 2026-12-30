@@ -59,7 +59,7 @@
  </DockPanel>
 </DockPanel>
 <Border Background="#202733" CornerRadius="14" Padding="14,12">
-<DockPanel><TextBlock DockPanel.Dock="Top" Text="Efeito Backlight" FontSize="11" FontWeight="Normal" Foreground="#ADBBCD" Margin="0,0,0,4"/>
+<DockPanel><TextBlock DockPanel.Dock="Top" Text="Backlight" TextAlignment="Right" FontSize="11" FontWeight="Normal" Foreground="#ADBBCD" Margin="0,0,0,4"/>
 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="96"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <Viewbox Height="62" IsHitTestVisible="False">
  <Canvas Width="104" Height="68">
@@ -112,8 +112,8 @@
    <Border.RenderTransform><TranslateTransform x:Name="Slide"/></Border.RenderTransform>
   </Border>
   <UniformGrid Columns="2">
-  <Button Name="OnSegment" Style="{StaticResource PowerSegment}" BorderBrush="#70E5AF" Content="Ligar" AutomationProperties.Name="Ligar Efeito Backlight" Click="PowerOn"/>
-  <Button Name="OffSegment" Style="{StaticResource PowerSegment}" BorderBrush="#FF9096" Content="Desligar" AutomationProperties.Name="Desligar Efeito Backlight" Click="PowerOff"/>
+  <Button Name="OnSegment" Style="{StaticResource PowerSegment}" BorderBrush="#70E5AF" Content="Ligar" AutomationProperties.Name="Ligar Backlight" Click="PowerOn"/>
+  <Button Name="OffSegment" Style="{StaticResource PowerSegment}" BorderBrush="#FF9096" Content="Desligar" AutomationProperties.Name="Desligar Backlight" Click="PowerOff"/>
  </UniformGrid>
  </Grid>
 </Border>
