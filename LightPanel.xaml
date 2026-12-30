@@ -143,10 +143,10 @@
   <Path Data="M19,39 C32,40 39,22 51,26 S68,39 85,19 V45 H19 Z" Fill="#8A536C89"/>
   <Path Data="M19,44 C36,44 50,32 61,34 S75,31 85,27 V45 H19 Z" Fill="#A323364D"/>
   <Border Name="HdrBadge" Canvas.Left="19" Canvas.Top="13" Width="66" Height="32" Visibility="Collapsed">
-   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-    <TextBlock Text="HDR" FontSize="10" FontWeight="SemiBold" Foreground="#F1F5FA" VerticalAlignment="Center"/>
-    <Border Name="HdrPill" Width="26" Height="13" CornerRadius="6.5" BorderThickness=".8" Margin="4,0,0,0" VerticalAlignment="Center">
-     <TextBlock Name="HdrBadgeText" FontSize="8.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+   <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+    <TextBlock Text="HDR" FontSize="11.5" FontWeight="SemiBold" Foreground="#F1F5FA" HorizontalAlignment="Center" LineHeight="13" LineStackingStrategy="BlockLineHeight"/>
+    <Border Name="HdrSwitch" Width="21" Height="10.5" CornerRadius="5.25" Margin="0,3,0,0" HorizontalAlignment="Center">
+     <Ellipse Name="HdrKnob" Width="7" Height="7" Margin="1.75,0"/>
     </Border>
    </StackPanel>
   </Border>
