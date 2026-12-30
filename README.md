@@ -6,6 +6,8 @@ A primeira compilação requer o SDK .NET 8. O executável compilado usa o .NET 
 
 Em **Estilo** ficam as animações gravadas no controlador, com os números e nomes da aba Style do Magic Lantern (o 1 do Básico é o **Auto Play**). Ao escolher um estilo, o monitor desenhado mostra uma prévia. Com a fita ligada, o estilo também toca nela; desligada, ele começa quando você clicar em **Ligar**. Ajuste a **Velocidade** e clique em **Salvar estilo** para guardá-lo no perfil do usuário do Windows. O estilo salvo volta selecionado quando o app abre. Escolher uma cor encerra o estilo atual. A prévia é uma aproximação feita a partir do nome de cada estilo.
 
+A tela do monitor desenhado mostra **HDR ON** ou **HDR OFF**, conforme o estado do HDR no Windows. O indicador some quando a tela não oferece HDR.
+
 O controle anterior pelo navegador continua disponível em **index.html**.
 
 [Referência do perfil MELK-OF10](https://github.com/dave-code-ruiz/elkbledom/blob/main/custom_components/elkbledom/models.json)

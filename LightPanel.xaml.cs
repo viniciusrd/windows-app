@@ -73,6 +73,10 @@ public partial class LightPanel : UserControl
             debounce.Start();
         };
         InitializeStyles();
+        // HDR can also change outside the panel, for example with Win+Alt+B.
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s,e) => Dispatcher.BeginInvoke(new Action(() => {
+            if (hdrDevice != null && HdrOn.IsEnabled) _ = ReadHdr(hdrDevice);
+        }));
     }
     internal Drawing.Color CurrentColor => selected;
     internal byte CurrentBrightness => (byte)Intensity.Value;
@@ -401,6 +405,9 @@ public partial class LightPanel : UserControl
         HdrStatus.Text=state.Message;
         MonitorName.Text = state.Monitor;
         SetSegment(ref hdrState,state.Enabled,HdrOn,HdrOff,HdrHighlight,HdrSlide,hdrColor);
+        HdrBadge.Visibility = state.Enabled.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        HdrBadgeText.Text = state.Enabled == true ? "HDR ON" : "HDR OFF";
+        HdrBadgeText.Foreground = state.Enabled == true ? HdrOn.BorderBrush : HdrStatus.Foreground;
     }
 
     IntPtr display;

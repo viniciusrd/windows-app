@@ -142,6 +142,11 @@
   </Path>
   <Path Data="M19,39 C32,40 39,22 51,26 S68,39 85,19 V45 H19 Z" Fill="#8A536C89"/>
   <Path Data="M19,44 C36,44 50,32 61,34 S75,31 85,27 V45 H19 Z" Fill="#A323364D"/>
+  <Border Name="HdrBadge" Canvas.Left="19" Canvas.Top="13" Width="66" Height="32" Visibility="Collapsed">
+   <Border HorizontalAlignment="Center" VerticalAlignment="Center" Background="#B3101720" CornerRadius="4" Padding="5,1">
+    <TextBlock Name="HdrBadgeText" FontSize="10.5" FontWeight="Bold"/>
+   </Border>
+  </Border>
   <Rectangle Canvas.Left="78" Canvas.Top="46" Width="3" Height="1" Fill="#BAC8D4"/>
  </Canvas>
 </Viewbox>
