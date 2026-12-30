@@ -66,6 +66,7 @@ class Luz : ApplicationContext
         pending.Clear();
         needsOff = false;
         restoreProfile = true;
+        relight = false;
         ReleaseConnection();
         panel.ShowConnection(LightPanel.Link.Offline);
     }
@@ -73,12 +74,15 @@ class Luz : ApplicationContext
     // Sleep and hibernation. Windows allows about two seconds before it suspends.
     bool suspending;
     bool reconnectOnResume;
+    // The light was on when Windows suspended or signed out. Stays set until the strip is on again.
+    bool relight;
 
     void Suspend()
     {
         if (suspending || endingSession || exiting || !sessionActive || manuallyDisconnected) return;
         suspending = reconnectOnResume = true;
         panel.FlushAdjustments();
+        relight |= panel.IsOn;
         TurnOffAndRelease(1500);
     }
 
@@ -88,11 +92,11 @@ class Luz : ApplicationContext
         // Windows may wake by itself. The strip stays free until someone uses the computer.
         if (!userPresent || !reconnectOnResume) return;
         reconnectOnResume = false;
-        if (channel == null) ReconnectOff();
+        if (channel == null) ReconnectAfterOff();
     }
 
-    // Reconnects with the light off. The style or color returns with the next power command.
-    void ReconnectOff()
+    // Turns the light on again if it was on. Otherwise it stays off until the next power command.
+    void ReconnectAfterOff()
     {
         if (endingSession || exiting || !sessionActive || manuallyDisconnected) return;
         RequireOff();
@@ -187,6 +191,7 @@ class Luz : ApplicationContext
         panel.Power += enabled => {
             // A style still waiting must not hold back the OFF. Turning on queues it again.
             if (!enabled) DropPendingStyle();
+            relight = false;
             Enqueue(PowerPacket(enabled), enabled);
             if (enabled && panel.ActiveStyle is { } style) EnqueueStyle(style);
         };
@@ -314,6 +319,30 @@ class Luz : ApplicationContext
         if (nextStart <= now) nextStart = nextStart.AddDays(1);
     }
 
+    static string SignOutFile => Path.Combine(Path.GetDirectoryName(positionFile), "retomar.json");
+    sealed record SignOut(LightPanel.StyleChoice Style);
+
+    void SaveSignOut()
+    {
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(SignOutFile));
+            File.WriteAllText(SignOutFile, JsonSerializer.Serialize(new SignOut(panel.ActiveStyle)));
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    // Valid only for the first start after signing out with the light on.
+    void ResumeSignOut(bool logon)
+    {
+        try {
+            if (!File.Exists(SignOutFile)) return;
+            var last = JsonSerializer.Deserialize<SignOut>(File.ReadAllText(SignOutFile));
+            File.Delete(SignOutFile);
+            if (!logon || last == null || last.Style is { Speed: < 0 or > 100 }) return;
+            panel.UseStyle(last.Style);
+            relight = true;
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+    }
+
     void StartAtLogon()
     {
         startupRetry.Interval = 250;
@@ -353,11 +382,15 @@ class Luz : ApplicationContext
         if (message == endSession && wParam == IntPtr.Zero && endingSession) {
             // Another program cancelled the sign-out or shutdown.
             endingSession = false;
-            ReconnectOff();
+            ReconnectAfterOff();
         }
+        const long signOut = 0x80000000;
+        if (message == endSession && wParam != IntPtr.Zero && endingSession && relight && (lParam.ToInt64() & signOut) != 0)
+            SaveSignOut();
         if (message != queryEndSession || endingSession || exiting || !IsConsoleOwner) return IntPtr.Zero;
         endingSession = true;
         panel.FlushAdjustments();
+        relight |= panel.IsOn;
         TurnOffAndRelease(3000);
         handled = true;
         return new IntPtr(1);
@@ -546,6 +579,11 @@ class Luz : ApplicationContext
         try {
             await Connect(token);
 
+            if (relight) {
+                needsOff = false;
+                deferProfileUntilOn = true; // The style or color goes right after the power command.
+                pending.AddFirst((PowerPacket(true), true));
+            }
             // Already queued user actions must win over the initial profile.
             // A recovery/shutdown OFF must also remain the last instruction to the strip.
             if (restoreProfile && !endingSession && !needsOff && !deferProfileUntilOn) QueueProfile();
@@ -570,6 +608,7 @@ class Luz : ApplicationContext
                 await Write(next.packet);
                 if (next.packet[2] == 3) styleSettled = Environment.TickCount64 + StyleSettleMs;
                 if (next.power.HasValue) panel.ShowPower(next.power);
+                if (next.power == true) relight = false;
                 if (next.power == true && deferProfileUntilOn && !endingSession && !needsOff) {
                     QueueProfile();
                     deferProfileUntilOn = false;
@@ -618,6 +657,7 @@ class Luz : ApplicationContext
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
             var app = new Luz();
+            app.ResumeSignOut(Array.IndexOf(args, "--logon") >= 0);
             if (Array.IndexOf(args, "--painel") >= 0) app.ShowPanel();
             if (Array.IndexOf(args, "--logon") >= 0) app.StartAtLogon();
             Application.Run(app);

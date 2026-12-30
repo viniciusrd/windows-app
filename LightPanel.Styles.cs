@@ -17,6 +17,7 @@ public partial class LightPanel
     // whether the strip is lit, so it still sends the choice. Otherwise the choice waits for the power command.
     internal event Action<StyleChoice> StyleSelected;
     internal event Action<byte> StyleSpeedChanged;
+    internal bool IsOn => powerState == true;
     internal StyleChoice ActiveStyle => activeStyle == null ? null : new(activeStyle.Id, (int)StyleSpeed.Value);
 
     static readonly string stylePath = Path.Combine(
@@ -79,14 +80,20 @@ public partial class LightPanel
     // Makes the style saved by this Windows user the active one, or none if there is no saved style.
     internal StyleChoice RestoreSavedStyle()
     {
+        UseStyle(savedStyle);
+        return savedStyle;
+    }
+
+    // Selects a style without sending or saving it. Null goes back to the color.
+    internal void UseStyle(StyleChoice choice)
+    {
         showingStyle = true;
-        if (savedStyle != null) StyleSpeed.Value = savedStyle.Speed;
-        var style = savedStyle == null ? null : StripStyles.Find(savedStyle.Id);
+        if (choice != null) StyleSpeed.Value = choice.Speed;
+        var style = choice == null ? null : StripStyles.Find(choice.Id);
         StyleGroups.SelectedItem = style?.Group ?? StyleGroups.SelectedItem ?? StripStyles.Groups[0];
         StyleList.SelectedItem = style;
         showingStyle = false;
         SetActiveStyle(style);
-        return savedStyle;
     }
 
     void ClearStyle()
