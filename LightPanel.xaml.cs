@@ -40,6 +40,35 @@ public partial class LightPanel : UserControl
         Retry.Background = state == Link.Online ? new SolidColorBrush(Color.FromRgb(43,50,64)) : Brushes.SeaGreen;
         Retry.Foreground = state == Link.Online ? new SolidColorBrush(Color.FromRgb(218,230,242)) : Foreground;
         Retry.ToolTip = state == Link.Online ? "Desconectar a fita LED" : "Conectar a fita LED";
+        UpdateLedSummary();
+    }
+    void UpdateLedSummary() => LedSummary.Text = connectionState switch {
+        Link.Connecting => "Conectando…",
+        Link.Offline => "Desconectada",
+        _ => powerState switch { true => "Conectada · Ligada", false => "Conectada · Desligada", _ => "Conectada" }
+    };
+
+    enum Page { Home, Led, Monitor, Air }
+    void OpenPage(object sender, RoutedEventArgs e) => ShowPage(Enum.Parse<Page>((string)((Button)sender).Tag));
+    void GoHome(object sender, RoutedEventArgs e) => ShowPage(Page.Home);
+
+    // Pages only change what is visible. The strip connection, schedule and style keep running behind them.
+    void ShowPage(Page page)
+    {
+        var previous = PageTitle.Tag is Page shown ? shown : Page.Home;
+        PageTitle.Tag = page;
+        PageTitle.Text = page switch { Page.Led => "LED", Page.Monitor => "Monitor", Page.Air => "Ar", _ => "Painel Setup Gamer" };
+        static Visibility When(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+        BackButton.Visibility = When(page != Page.Home);
+        HomePage.Visibility = When(page == Page.Home);
+        LinkRow.Visibility = LedPage.Visibility = StripPower.Visibility = When(page == Page.Led);
+        MonitorPage.Visibility = ScreenInfo.Visibility = When(page == Page.Monitor);
+        DrawingCard.Visibility = When(page is Page.Led or Page.Monitor);
+        AirPage.Visibility = When(page == Page.Air);
+        if (page == Page.Monitor && displayWindow != IntPtr.Zero) RefreshDisplay(displayWindow);
+        // Keyboard users stay in place when the button they pressed disappears.
+        if (page != Page.Home) BackButton.Focus();
+        else (previous switch { Page.Monitor => MonitorCard, Page.Air => AirCard, _ => LedCard }).Focus();
     }
     void RetryConnection(object sender, RoutedEventArgs e)
     {
@@ -161,6 +190,7 @@ public partial class LightPanel : UserControl
         SetSegment(ref powerState,enabled,OnSegment,OffSegment,Highlight,Slide,segmentColor);
         Preview();
         UpdateStyleControls();
+        UpdateLedSummary();
         AnimateBacklight(enabled == true);
     }
 
@@ -398,12 +428,10 @@ public partial class LightPanel : UserControl
     {
         // One section at a time, so the panel does not have to shrink to fit the screen.
         if (sender is Expander { IsExpanded: true } opened)
-            foreach (var other in ContentStack.Children.OfType<Expander>())
+            foreach (var other in LedPage.Children.OfType<Expander>())
                 if (other != opened) other.IsExpanded = false;
         if (sender is Expander section && section.Template.FindName("Reveal",section) is SectionReveal reveal)
             reveal.SetExpanded(section.IsExpanded);
-        if (sender == ScreenSection && ScreenSection.IsExpanded && displayWindow != IntPtr.Zero)
-            RefreshDisplay(displayWindow);
         if (sender == StyleSection) {
             AnimateBacklight(powerState == true);
             if (StyleSection.IsExpanded && StyleList.SelectedItem != null) StyleList.ScrollIntoView(StyleList.SelectedItem);
@@ -425,6 +453,7 @@ public partial class LightPanel : UserControl
         SetSegment(ref hdrState,state.Enabled,HdrOn,HdrOff,HdrHighlight,HdrSlide,hdrColor);
         HdrBadge.Visibility = state.Enabled.HasValue ? Visibility.Visible : Visibility.Collapsed;
         bool hdr = state.Enabled == true;
+        MonitorSummary.Text = state.Enabled.HasValue ? (hdr ? "HDR ligado" : "HDR desligado") : "Brilho e HDR";
         HdrSwitch.Background = hdr ? HdrOn.BorderBrush : new SolidColorBrush(Color.FromRgb(24,32,42));
         HdrKnob.HorizontalAlignment = hdr ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         HdrKnob.Fill = hdr ? new SolidColorBrush(Color.FromRgb(21,58,51)) : Brushes.White;

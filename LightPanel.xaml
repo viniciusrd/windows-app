@@ -88,19 +88,75 @@
   </ControlTemplate.Triggers>
  </ControlTemplate></Setter.Value></Setter>
 </Style>
+<Style x:Key="HomeCard" TargetType="Button">
+ <Setter Property="Background" Value="#202733"/><Setter Property="Foreground" Value="#F1F5FA"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,0,8"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+  <Border Name="Surface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="14" Padding="14,13">
+   <DockPanel>
+    <Path DockPanel.Dock="Right" Data="M0,0 L5,5 L0,10" Stroke="#A8BECA" StrokeThickness="1.6" VerticalAlignment="Center" Margin="8,0,2,0"/>
+    <ContentPresenter/>
+   </DockPanel>
+  </Border>
+  <ControlTemplate.Triggers>
+   <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#2B3542"/></Trigger>
+   <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".7"/></Trigger>
+   <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#A3EBDA"/></Trigger>
+  </ControlTemplate.Triggers>
+ </ControlTemplate></Setter.Value></Setter>
+</Style>
+<Style x:Key="HomeIcon" TargetType="Border">
+ <Setter Property="DockPanel.Dock" Value="Left"/><Setter Property="Width" Value="42"/><Setter Property="Height" Value="42"/><Setter Property="CornerRadius" Value="11"/>
+ <Setter Property="Background" Value="#131A23"/><Setter Property="Margin" Value="0,0,12,0"/><Setter Property="IsHitTestVisible" Value="False"/>
+</Style>
+<Style x:Key="HomeSummary" TargetType="TextBlock">
+ <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#ADBBCD"/><Setter Property="Margin" Value="0,2,0,0"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+</Style>
 </UserControl.Resources>
 <Border CornerRadius="18" Background="#E6141820" BorderBrush="#70475769" BorderThickness="1"><Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Top">
 <StackPanel Name="ContentStack" Width="338" Margin="18">
-<DockPanel LastChildFill="True">
+<DockPanel LastChildFill="True" Margin="0,0,0,14">
  <Button DockPanel.Dock="Right" Content="×" Background="#D62942" Foreground="#FFFFFF" FontSize="19" Width="30" Height="28" Padding="0" Margin="4,0,0,0"
          ToolTip="Fechar o aplicativo" AutomationProperties.Name="Fechar o aplicativo" Click="ClosePanel"/>
  <Button DockPanel.Dock="Right" Content="−" FontSize="18" Width="30" Height="28" Padding="0"
          ToolTip="Minimizar para a bandeja" AutomationProperties.Name="Minimizar para a bandeja" Click="MinimizePanel"/>
+ <Button Name="BackButton" DockPanel.Dock="Left" Width="30" Height="28" Padding="0" Margin="0,0,10,0" Visibility="Collapsed"
+         ToolTip="Voltar à tela inicial" AutomationProperties.Name="Voltar à tela inicial" Click="GoHome">
+  <Path Data="M6,0 L0,6 L6,12" Stroke="#F1F5FA" StrokeThickness="1.8"/>
+ </Button>
  <Border Background="Transparent" Cursor="SizeAll" MouseLeftButtonDown="GrabTitle" ToolTip="Arraste para mover o painel">
-  <TextBlock Text="Painel do Monitor" FontSize="25" FontWeight="SemiBold"/>
+  <TextBlock Name="PageTitle" Text="Painel Setup Gamer" FontSize="25" FontWeight="SemiBold"/>
  </Border>
 </DockPanel>
-<DockPanel Margin="1,6,0,14" MinHeight="28">
+<StackPanel Name="HomePage" Margin="0,0,0,-8">
+ <Button Name="LedCard" Style="{StaticResource HomeCard}" Tag="Led" Click="OpenPage" AutomationProperties.Name="LED" AutomationProperties.HelpText="{Binding Text, ElementName=LedSummary}">
+  <DockPanel>
+   <Border Style="{StaticResource HomeIcon}"><Path HorizontalAlignment="Center" VerticalAlignment="Center" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="#FFC264" Data="M7,16 H13 M8,19 H12 M7,13 C7,11 4,10 4,6.5 A6,6 0 0 1 16,6.5 C16,10 13,11 13,13 Z"/></Border>
+   <StackPanel VerticalAlignment="Center">
+    <TextBlock Text="LED" FontSize="16" FontWeight="SemiBold"/>
+    <TextBlock Name="LedSummary" Style="{StaticResource HomeSummary}" Text="Desconectada"/>
+   </StackPanel>
+  </DockPanel>
+ </Button>
+ <Button Name="MonitorCard" Style="{StaticResource HomeCard}" Tag="Monitor" Click="OpenPage" AutomationProperties.Name="Monitor" AutomationProperties.HelpText="{Binding Text, ElementName=MonitorSummary}">
+  <DockPanel>
+   <Border Style="{StaticResource HomeIcon}"><Path HorizontalAlignment="Center" VerticalAlignment="Center" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="#56D5F6" Data="M1,1 H21 V14 H1 Z M11,14 V18 M7,18 H15"/></Border>
+   <StackPanel VerticalAlignment="Center">
+    <TextBlock Text="Monitor" FontSize="16" FontWeight="SemiBold"/>
+    <TextBlock Name="MonitorSummary" Style="{StaticResource HomeSummary}" Text="Brilho e HDR"/>
+   </StackPanel>
+  </DockPanel>
+ </Button>
+ <Button Name="AirCard" Style="{StaticResource HomeCard}" Tag="Air" Click="OpenPage" AutomationProperties.Name="Ar" AutomationProperties.HelpText="{Binding Text, ElementName=AirSummary}">
+  <DockPanel>
+   <Border Style="{StaticResource HomeIcon}"><Path HorizontalAlignment="Center" VerticalAlignment="Center" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="#A3EBDA" Data="M1,1 H21 V9 H1 Z M5,6 H17 M6,12 C6,14 4,14 4,16 M11,12 V17 M16,12 C16,14 18,14 18,16"/></Border>
+   <StackPanel VerticalAlignment="Center">
+    <TextBlock Text="Ar" FontSize="16" FontWeight="SemiBold"/>
+    <TextBlock Name="AirSummary" Style="{StaticResource HomeSummary}" Text="Ainda não configurado"/>
+   </StackPanel>
+  </DockPanel>
+ </Button>
+</StackPanel>
+<DockPanel Name="LinkRow" Margin="1,-8,0,14" MinHeight="28" Visibility="Collapsed">
  <Button Name="Retry" DockPanel.Dock="Right" Content="Conectar" Background="SeaGreen" FontSize="11" VerticalAlignment="Center" Padding="8,3" Margin="5,0,0,0" Click="RetryConnection"/>
  <DockPanel VerticalAlignment="Center">
   <Grid Width="12" Height="12" Margin="0,0,5,0" VerticalAlignment="Center" IsHitTestVisible="False">
@@ -113,11 +169,10 @@
    </Grid>
   </Grid>
   <TextBlock Name="ConnectionLabel" Text="Desconectada" FontSize="12" FontWeight="SemiBold"/>
-  <TextBlock Text="  ·  OF10  ·  " FontSize="12" Foreground="#A5B2C5"/>
-  <TextBlock Name="MonitorName" FontSize="12" Foreground="#ADBBCD" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+  <TextBlock Text="  ·  OF10" FontSize="12" Foreground="#A5B2C5"/>
  </DockPanel>
 </DockPanel>
-<Border Background="#202733" CornerRadius="14" Padding="14,12">
+<Border Name="DrawingCard" Background="#202733" CornerRadius="14" Padding="14,12" Visibility="Collapsed">
 <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <Viewbox Height="78" IsHitTestVisible="False">
  <Canvas Width="104" Height="68">
@@ -178,7 +233,11 @@
   <Rectangle Canvas.Left="78" Canvas.Top="46" Width="3" Height="1" Fill="#BAC8D4"/>
  </Canvas>
 </Viewbox>
-<StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+<StackPanel Name="ScreenInfo" Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+ <TextBlock Text="Tela atual" FontWeight="SemiBold" Margin="0,0,0,3"/>
+ <TextBlock Name="MonitorName" FontSize="12" Foreground="#ADBBCD" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+</StackPanel>
+<StackPanel Name="StripPower" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
 <TextBlock Text="Fita LED" FontWeight="SemiBold" Margin="4,0,0,6"/>
 <Border Padding="3" Background="#131A23" BorderBrush="#3A4655" BorderThickness="1" CornerRadius="11">
  <Grid ClipToBounds="True">
@@ -192,6 +251,7 @@
  </Grid>
 </Border>
 </StackPanel></Grid></Border>
+<StackPanel Name="LedPage" Visibility="Collapsed">
 <Expander Name="RgbSection" Header="Cores e brilho" IsExpanded="False" Foreground="#F1F5FA" Margin="0,8,0,0" Padding="4" Expanded="RgbLayoutChanged" Collapsed="RgbLayoutChanged">
 <Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0">
 <StackPanel><DockPanel><Button DockPanel.Dock="Right" Name="Customize" Content="Personalizar…" FontSize="12" Padding="9,4" Click="Choose"/><TextBlock Text="Cores" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
@@ -279,7 +339,8 @@
   </StackPanel>
  </Border>
 </Expander>
-<Expander Name="ScreenSection" Header="Tela" IsExpanded="False" Foreground="#F1F5FA" Margin="0,8,0,0" Padding="4" Expanded="RgbLayoutChanged" Collapsed="RgbLayoutChanged"><Border Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0">
+</StackPanel>
+<Border Name="MonitorPage" Background="#202733" CornerRadius="14" Padding="15,12" Margin="0,8,0,0" Visibility="Collapsed">
  <StackPanel>
   <DockPanel><TextBlock Name="DisplayPercent" DockPanel.Dock="Right" Foreground="#A3EBDA" FontWeight="SemiBold"/><TextBlock Text="Brilho do monitor" FontWeight="SemiBold"/></DockPanel>
   <Slider Name="DisplaySlider" Minimum="0" Maximum="100" IsEnabled="False" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" Margin="0,7,0,0" AutomationProperties.Name="Brilho do monitor"/>
@@ -297,5 +358,15 @@
 </Border>
  </StackPanel>
 </Border>
-</Expander></StackPanel></Viewbox></Border>
+<Border Name="AirPage" Background="#202733" CornerRadius="14" Padding="15,14" Visibility="Collapsed">
+ <StackPanel>
+  <TextBlock Text="Ar-condicionado ainda não configurado" FontWeight="SemiBold" TextWrapping="Wrap"/>
+  <TextBlock Foreground="#DAE6F2" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" Text="Primeiro, coloque o ar Samsung no Wi-Fi de casa pelo celular:"/>
+  <TextBlock Foreground="#DAE6F2" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" Text="1. Instale o app SmartThings e entre com uma conta Samsung."/>
+  <TextBlock Foreground="#DAE6F2" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" Text="2. Conecte o celular à rede Wi-Fi de 2,4 GHz."/>
+  <TextBlock Foreground="#DAE6F2" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" Text="3. Toque em +, escolha Adicionar dispositivo e depois Ar-condicionado. Siga as instruções do app."/>
+  <TextBlock Foreground="#ADBBCD" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0" Text="Os controles do ar vão aparecer aqui em uma próxima versão."/>
+ </StackPanel>
+</Border>
+</StackPanel></Viewbox></Border>
 </UserControl>

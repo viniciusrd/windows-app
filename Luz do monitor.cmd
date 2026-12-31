@@ -1,2 +1,2 @@
 @echo off
-call "%~dp0Painel do Monitor.cmd" %*
+call "%~dp0Painel Setup Gamer.cmd" %*
